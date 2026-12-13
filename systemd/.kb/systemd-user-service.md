@@ -45,14 +45,3 @@ fails. Socket activation would require wiring `sd_listen_fds` into
 - `DEVSERVER_BIN` installs a prebuilt binary instead of building.
 - `systemctl --user` needs a user session bus; over plain ssh or in a
   container it fails, and the script dies with a hint.
-
-## Changelog
-
-- **2026-12-13** - Renamed project buildtest -> devserver: unit is now
-  `devserver.service`, binary installs to `~/bin/devserver`, state dir is
-  `~/.local/share/devserver/default`, env var is `DEVSERVER` (was `BUILDTEST`).
-- **2026-11-25** - Rewrote `devserver.service` (added `[Install]`,
-  `RestartForceExitStatus`, dropped `NotifyAccess=all` and
-  `SuccessExitStatus`); deleted `devserver.socket` (no socket-activation
-  support) and stale `pebble.*` units; added `systemd/install.sh`; documented
-  the service in the README.
