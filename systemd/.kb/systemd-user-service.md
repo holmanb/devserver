@@ -13,7 +13,7 @@ IMPORTANT: Read the `.kb/agents.md` file.
 
 The daemon exits 10 (service failure), 11 (check failure), or 42 (wait for
 socket activation) to ask systemd to restart it. Keep these in
-`RestartForceExitStatus=` and never in `SuccessExitStatus=`.
+`RestartForceExitStatus=`.
 
 
 # Concepts
