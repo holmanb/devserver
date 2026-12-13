@@ -30,8 +30,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/holmanb/buildtest/internals/logger"
-	"github.com/holmanb/buildtest/internals/wsutil"
+	"github.com/holmanb/devserver/internals/logger"
+	"github.com/holmanb/devserver/internals/wsutil"
 	"github.com/gorilla/websocket"
 )
 

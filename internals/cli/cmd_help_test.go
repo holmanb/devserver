@@ -17,7 +17,7 @@ package cli_test
 import (
 	. "gopkg.in/check.v1"
 
-	"github.com/holmanb/buildtest/internals/cli"
+	"github.com/holmanb/devserver/internals/cli"
 )
 
 func (s *BuildtestSuite) TestHelpCommand(c *C) {

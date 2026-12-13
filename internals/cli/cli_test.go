@@ -12,10 +12,10 @@ import (
 	"golang.org/x/term"
 	. "gopkg.in/check.v1"
 
-	"github.com/holmanb/buildtest/client"
-	"github.com/holmanb/buildtest/cmd"
-	"github.com/holmanb/buildtest/internals/cli"
-	"github.com/holmanb/buildtest/internals/testutil"
+	"github.com/holmanb/devserver/client"
+	"github.com/holmanb/devserver/cmd"
+	"github.com/holmanb/devserver/internals/cli"
+	"github.com/holmanb/devserver/internals/testutil"
 )
 
 // Hook up check.v1 into the "go test" runner

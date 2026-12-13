@@ -18,7 +18,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/holmanb/buildtest/client"
+	"github.com/holmanb/devserver/client"
 )
 
 type changeIDMixin struct {

@@ -17,7 +17,7 @@ package overlord
 import (
 	"time"
 
-	"github.com/holmanb/buildtest/internals/osutil"
+	"github.com/holmanb/devserver/internals/osutil"
 )
 
 type overlordStateBackend struct {

@@ -18,7 +18,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/holmanb/buildtest/internals/osutil"
+	"github.com/holmanb/devserver/internals/osutil"
 )
 
 var needsFuseImpl = func() bool {

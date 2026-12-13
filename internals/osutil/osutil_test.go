@@ -17,7 +17,7 @@ package osutil_test
 import (
 	"testing"
 
-	"github.com/holmanb/buildtest/internals/testutil"
+	"github.com/holmanb/devserver/internals/testutil"
 	. "gopkg.in/check.v1"
 )
 

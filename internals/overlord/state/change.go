@@ -24,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/holmanb/buildtest/internals/logger"
+	"github.com/holmanb/devserver/internals/logger"
 )
 
 // Status is used for status values for changes and tasks.

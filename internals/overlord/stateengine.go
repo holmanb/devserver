@@ -18,8 +18,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/holmanb/buildtest/internals/logger"
-	"github.com/holmanb/buildtest/internals/overlord/state"
+	"github.com/holmanb/devserver/internals/logger"
+	"github.com/holmanb/devserver/internals/overlord/state"
 )
 
 // StateManager is implemented by types responsible for observing

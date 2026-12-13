@@ -20,7 +20,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/holmanb/buildtest/internals/logger"
+	"github.com/holmanb/devserver/internals/logger"
 )
 
 // MessageReader is an interface that wraps websocket message reading.

@@ -28,13 +28,13 @@ import (
 	"github.com/canonical/x-go/randutil"
 	"gopkg.in/tomb.v2"
 
-	"github.com/holmanb/buildtest/cmd"
-	"github.com/holmanb/buildtest/internals/osutil"
-	"github.com/holmanb/buildtest/internals/overlord/buildteststate"
-	"github.com/holmanb/buildtest/internals/overlord/patch"
-	"github.com/holmanb/buildtest/internals/overlord/restart"
-	"github.com/holmanb/buildtest/internals/overlord/state"
-	"github.com/holmanb/buildtest/internals/timing"
+	"github.com/holmanb/devserver/cmd"
+	"github.com/holmanb/devserver/internals/osutil"
+	"github.com/holmanb/devserver/internals/overlord/buildteststate"
+	"github.com/holmanb/devserver/internals/overlord/patch"
+	"github.com/holmanb/devserver/internals/overlord/restart"
+	"github.com/holmanb/devserver/internals/overlord/state"
+	"github.com/holmanb/devserver/internals/timing"
 )
 
 var (

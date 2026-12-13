@@ -1,4 +1,4 @@
-module github.com/holmanb/buildtest
+module github.com/holmanb/devserver
 
 go 1.26.4
 

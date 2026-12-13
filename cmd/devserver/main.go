@@ -18,7 +18,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/holmanb/buildtest/internals/cli"
+	"github.com/holmanb/devserver/internals/cli"
 )
 
 func main() {

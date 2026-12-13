@@ -36,13 +36,13 @@ import (
 	"github.com/gorilla/mux"
 	"gopkg.in/tomb.v2"
 
-	"github.com/holmanb/buildtest/internals/logger"
-	"github.com/holmanb/buildtest/internals/osutil"
-	"github.com/holmanb/buildtest/internals/overlord"
-	"github.com/holmanb/buildtest/internals/overlord/restart"
-	"github.com/holmanb/buildtest/internals/overlord/state"
-	"github.com/holmanb/buildtest/internals/reaper"
-	"github.com/holmanb/buildtest/internals/systemd"
+	"github.com/holmanb/devserver/internals/logger"
+	"github.com/holmanb/devserver/internals/osutil"
+	"github.com/holmanb/devserver/internals/overlord"
+	"github.com/holmanb/devserver/internals/overlord/restart"
+	"github.com/holmanb/devserver/internals/overlord/state"
+	"github.com/holmanb/devserver/internals/reaper"
+	"github.com/holmanb/devserver/internals/systemd"
 )
 
 var (
@@ -353,7 +353,7 @@ func logit(handler http.Handler) http.Handler {
 // panics in ServeHTTP goroutines, so that the server isn't left in a bad or
 // deadlocked state (for example, due to a held mutex lock).
 //
-// See: https://github.com/holmanb/buildtest/issues/314#issuecomment-1926148064
+// See: https://github.com/holmanb/devserver/issues/314#issuecomment-1926148064
 // Workaround from: https://github.com/golang/go/issues/16542#issuecomment-246549902
 func exitOnPanic(handler http.Handler, stderr io.Writer, exit func()) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

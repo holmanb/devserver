@@ -22,7 +22,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/holmanb/buildtest/internals/logger"
+	"github.com/holmanb/devserver/internals/logger"
 )
 
 // Extensively commented directly in the code. Please leave the comments!

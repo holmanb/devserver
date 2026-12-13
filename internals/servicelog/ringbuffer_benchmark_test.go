@@ -17,7 +17,7 @@ package servicelog_test
 import (
 	"testing"
 
-	"github.com/holmanb/buildtest/internals/servicelog"
+	"github.com/holmanb/devserver/internals/servicelog"
 )
 
 func BenchmarkRingBufferWriteSmall(b *testing.B) {

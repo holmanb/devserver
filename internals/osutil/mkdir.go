@@ -20,7 +20,7 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/holmanb/buildtest/internals/osutil/sys"
+	"github.com/holmanb/devserver/internals/osutil/sys"
 )
 
 // XXX: we need to come back and fix this; this is a hack to unblock us.

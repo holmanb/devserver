@@ -27,7 +27,7 @@ import (
 
 	"gopkg.in/check.v1"
 
-	"github.com/holmanb/buildtest/internals/cli"
+	"github.com/holmanb/devserver/internals/cli"
 )
 
 var fakeChangeJSON = `{"type": "sync", "result": {

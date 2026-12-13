@@ -17,7 +17,7 @@ package cli
 import (
 	"time"
 
-	"github.com/holmanb/buildtest/internals/timeutil"
+	"github.com/holmanb/devserver/internals/timeutil"
 )
 
 var timeutilHuman = timeutil.Human

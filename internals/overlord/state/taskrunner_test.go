@@ -26,9 +26,9 @@ import (
 	. "gopkg.in/check.v1"
 	"gopkg.in/tomb.v2"
 
-	"github.com/holmanb/buildtest/internals/logger"
-	"github.com/holmanb/buildtest/internals/overlord/state"
-	"github.com/holmanb/buildtest/internals/testutil"
+	"github.com/holmanb/devserver/internals/logger"
+	"github.com/holmanb/devserver/internals/overlord/state"
+	"github.com/holmanb/devserver/internals/testutil"
 )
 
 type taskRunnerSuite struct {

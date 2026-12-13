@@ -23,7 +23,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/holmanb/buildtest/internals/osutil/sys"
+	"github.com/holmanb/devserver/internals/osutil/sys"
 )
 
 func FakeUserCurrent(f func() (*user.User, error)) func() {

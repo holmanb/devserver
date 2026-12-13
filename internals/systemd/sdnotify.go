@@ -20,7 +20,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/holmanb/buildtest/internals/osutil"
+	"github.com/holmanb/devserver/internals/osutil"
 )
 
 var osGetenv = os.Getenv

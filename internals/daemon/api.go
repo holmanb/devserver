@@ -20,8 +20,8 @@ import (
 
 	"github.com/gorilla/mux"
 
-	"github.com/holmanb/buildtest/internals/overlord/restart"
-	"github.com/holmanb/buildtest/internals/overlord/state"
+	"github.com/holmanb/devserver/internals/overlord/restart"
+	"github.com/holmanb/devserver/internals/overlord/state"
 )
 
 var API = []*Command{{

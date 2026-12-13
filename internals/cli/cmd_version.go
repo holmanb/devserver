@@ -19,8 +19,8 @@ import (
 
 	"github.com/canonical/go-flags"
 
-	"github.com/holmanb/buildtest/client"
-	version "github.com/holmanb/buildtest/cmd"
+	"github.com/holmanb/devserver/client"
+	version "github.com/holmanb/devserver/cmd"
 )
 
 const cmdVersionSummary = "Show version details"

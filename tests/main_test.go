@@ -28,7 +28,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/holmanb/buildtest/internals/servicelog"
+	"github.com/holmanb/devserver/internals/servicelog"
 )
 
 var buildtestBin = flag.String("buildtestbin", "", "Path to the pre-built Buildtest binary")

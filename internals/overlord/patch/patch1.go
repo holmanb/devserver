@@ -15,7 +15,7 @@
 package patch
 
 import (
-	"github.com/holmanb/buildtest/internals/overlord/state"
+	"github.com/holmanb/devserver/internals/overlord/state"
 )
 
 func init() {

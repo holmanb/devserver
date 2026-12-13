@@ -25,12 +25,12 @@ import (
 
 	"github.com/canonical/go-flags"
 
-	"github.com/holmanb/buildtest/cmd"
-	"github.com/holmanb/buildtest/internals/daemon"
-	"github.com/holmanb/buildtest/internals/logger"
-	"github.com/holmanb/buildtest/internals/overlord"
-	"github.com/holmanb/buildtest/internals/reaper"
-	"github.com/holmanb/buildtest/internals/systemd"
+	"github.com/holmanb/devserver/cmd"
+	"github.com/holmanb/devserver/internals/daemon"
+	"github.com/holmanb/devserver/internals/logger"
+	"github.com/holmanb/devserver/internals/overlord"
+	"github.com/holmanb/devserver/internals/reaper"
+	"github.com/holmanb/devserver/internals/systemd"
 )
 
 const cmdRunSummary = "Run the build-test daemon"

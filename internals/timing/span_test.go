@@ -23,9 +23,9 @@ import (
 
 	. "gopkg.in/check.v1"
 
-	"github.com/holmanb/buildtest/internals/overlord/state"
-	"github.com/holmanb/buildtest/internals/testutil"
-	"github.com/holmanb/buildtest/internals/timing"
+	"github.com/holmanb/devserver/internals/overlord/state"
+	"github.com/holmanb/devserver/internals/testutil"
+	"github.com/holmanb/devserver/internals/timing"
 )
 
 func Test(t *testing.T) {

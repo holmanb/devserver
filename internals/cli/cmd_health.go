@@ -19,7 +19,7 @@ import (
 
 	"github.com/canonical/go-flags"
 
-	"github.com/holmanb/buildtest/client"
+	"github.com/holmanb/devserver/client"
 )
 
 const cmdHealthSummary = "Query health of checks"

@@ -35,7 +35,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/holmanb/buildtest/internals/wsutil"
+	"github.com/holmanb/devserver/internals/wsutil"
 )
 
 type Requester interface {

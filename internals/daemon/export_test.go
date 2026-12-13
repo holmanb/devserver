@@ -18,7 +18,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/holmanb/buildtest/internals/overlord/state"
+	"github.com/holmanb/devserver/internals/overlord/state"
 )
 
 func FakeMuxVars(f func(*http.Request) map[string]string) (restore func()) {

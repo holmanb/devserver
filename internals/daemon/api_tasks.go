@@ -19,8 +19,8 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/holmanb/buildtest/internals/logger"
-	"github.com/holmanb/buildtest/internals/overlord/state"
+	"github.com/holmanb/devserver/internals/logger"
+	"github.com/holmanb/devserver/internals/overlord/state"
 )
 
 func v1GetTaskWebsocket(c *Command, req *http.Request, _ *UserState) Response {

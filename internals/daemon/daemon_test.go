@@ -36,16 +36,16 @@ import (
 	"github.com/gorilla/mux"
 	. "gopkg.in/check.v1"
 
-	"github.com/holmanb/buildtest/cmd"
-	"github.com/holmanb/buildtest/internals/logger"
-	"github.com/holmanb/buildtest/internals/osutil"
-	"github.com/holmanb/buildtest/internals/overlord"
-	"github.com/holmanb/buildtest/internals/overlord/patch"
-	"github.com/holmanb/buildtest/internals/overlord/restart"
-	"github.com/holmanb/buildtest/internals/overlord/state"
-	"github.com/holmanb/buildtest/internals/reaper"
-	"github.com/holmanb/buildtest/internals/systemd"
-	"github.com/holmanb/buildtest/internals/testutil"
+	"github.com/holmanb/devserver/cmd"
+	"github.com/holmanb/devserver/internals/logger"
+	"github.com/holmanb/devserver/internals/osutil"
+	"github.com/holmanb/devserver/internals/overlord"
+	"github.com/holmanb/devserver/internals/overlord/patch"
+	"github.com/holmanb/devserver/internals/overlord/restart"
+	"github.com/holmanb/devserver/internals/overlord/state"
+	"github.com/holmanb/devserver/internals/reaper"
+	"github.com/holmanb/devserver/internals/systemd"
+	"github.com/holmanb/devserver/internals/testutil"
 )
 
 // Hook up check.v1 into the "go test" runner

@@ -21,8 +21,8 @@ import (
 
 	"github.com/canonical/go-flags"
 
-	"github.com/holmanb/buildtest/client"
-	"github.com/holmanb/buildtest/cmd"
+	"github.com/holmanb/devserver/client"
+	"github.com/holmanb/devserver/cmd"
 )
 
 const cmdChangesSummary = "List system changes"

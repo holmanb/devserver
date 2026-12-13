@@ -20,7 +20,7 @@ import (
 
 	"gopkg.in/check.v1"
 
-	"github.com/holmanb/buildtest/internals/cli"
+	"github.com/holmanb/devserver/internals/cli"
 )
 
 func setEnviron(env map[string]string) func() {

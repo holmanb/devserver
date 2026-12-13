@@ -17,7 +17,7 @@ package overlord
 import (
 	"gopkg.in/tomb.v2"
 
-	"github.com/holmanb/buildtest/internals/overlord/state"
+	"github.com/holmanb/devserver/internals/overlord/state"
 )
 
 func handleUnknownTask(task *state.Task, tomb *tomb.Tomb) error {

@@ -24,8 +24,8 @@ import (
 	. "gopkg.in/check.v1"
 	"gopkg.in/tomb.v2"
 
-	"github.com/holmanb/buildtest/internals/overlord/buildteststate"
-	"github.com/holmanb/buildtest/internals/overlord/state"
+	"github.com/holmanb/devserver/internals/overlord/buildteststate"
+	"github.com/holmanb/devserver/internals/overlord/state"
 )
 
 type handlersSuite struct {

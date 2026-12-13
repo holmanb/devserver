@@ -19,7 +19,7 @@ import (
 
 	. "gopkg.in/check.v1"
 
-	"github.com/holmanb/buildtest/internals/servicelog"
+	"github.com/holmanb/devserver/internals/servicelog"
 )
 
 type lastLinesSuite struct{}

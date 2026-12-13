@@ -21,7 +21,7 @@ import (
 	"errors"
 	"sync/atomic"
 
-	"github.com/holmanb/buildtest/internals/overlord/state"
+	"github.com/holmanb/devserver/internals/overlord/state"
 )
 
 type RestartType int32

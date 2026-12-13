@@ -33,9 +33,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/holmanb/buildtest/internals/osutil"
-	"github.com/holmanb/buildtest/internals/osutil/squashfs"
-	"github.com/holmanb/buildtest/internals/reaper"
+	"github.com/holmanb/devserver/internals/osutil"
+	"github.com/holmanb/devserver/internals/osutil/squashfs"
+	"github.com/holmanb/devserver/internals/reaper"
 )
 
 var (

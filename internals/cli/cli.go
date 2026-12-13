@@ -29,9 +29,9 @@ import (
 	"github.com/canonical/go-flags"
 	"golang.org/x/term"
 
-	"github.com/holmanb/buildtest/client"
-	"github.com/holmanb/buildtest/cmd"
-	"github.com/holmanb/buildtest/internals/logger"
+	"github.com/holmanb/devserver/client"
+	"github.com/holmanb/devserver/cmd"
+	"github.com/holmanb/devserver/internals/logger"
 )
 
 var (

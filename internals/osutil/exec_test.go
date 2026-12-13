@@ -26,7 +26,7 @@ import (
 	. "gopkg.in/check.v1"
 	"gopkg.in/tomb.v2"
 
-	"github.com/holmanb/buildtest/internals/osutil"
+	"github.com/holmanb/devserver/internals/osutil"
 )
 
 type execSuite struct{}

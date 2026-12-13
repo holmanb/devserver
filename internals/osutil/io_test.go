@@ -23,9 +23,9 @@ import (
 
 	. "gopkg.in/check.v1"
 
-	"github.com/holmanb/buildtest/internals/osutil"
-	"github.com/holmanb/buildtest/internals/osutil/sys"
-	"github.com/holmanb/buildtest/internals/testutil"
+	"github.com/holmanb/devserver/internals/osutil"
+	"github.com/holmanb/devserver/internals/osutil/sys"
+	"github.com/holmanb/devserver/internals/testutil"
 )
 
 type AtomicWriteTestSuite struct{}

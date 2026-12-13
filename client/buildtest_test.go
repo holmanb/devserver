@@ -21,7 +21,7 @@ import (
 
 	. "gopkg.in/check.v1"
 
-	"github.com/holmanb/buildtest/client"
+	"github.com/holmanb/devserver/client"
 )
 
 func (cs *clientSuite) TestBuildTestRequestFormat(c *C) {

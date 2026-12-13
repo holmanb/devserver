@@ -19,8 +19,8 @@ package overlord_test
 import (
 	. "gopkg.in/check.v1"
 
-	"github.com/holmanb/buildtest/internals/overlord"
-	"github.com/holmanb/buildtest/internals/testutil"
+	"github.com/holmanb/devserver/internals/overlord"
+	"github.com/holmanb/devserver/internals/testutil"
 )
 
 type mgrsSuite struct {

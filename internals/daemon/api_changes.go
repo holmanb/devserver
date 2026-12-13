@@ -20,8 +20,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/holmanb/buildtest/internals/logger"
-	"github.com/holmanb/buildtest/internals/overlord/state"
+	"github.com/holmanb/devserver/internals/logger"
+	"github.com/holmanb/devserver/internals/overlord/state"
 )
 
 type changeInfo struct {

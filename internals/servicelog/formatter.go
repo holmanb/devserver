@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/holmanb/buildtest/internals/logger"
+	"github.com/holmanb/devserver/internals/logger"
 )
 
 type formatter struct {

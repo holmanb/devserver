@@ -22,7 +22,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/holmanb/buildtest/internals/osutil/sys"
+	"github.com/holmanb/devserver/internals/osutil/sys"
 )
 
 var (

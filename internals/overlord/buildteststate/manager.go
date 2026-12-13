@@ -27,8 +27,8 @@ import (
 	"github.com/gorilla/websocket"
 	"gopkg.in/tomb.v2"
 
-	"github.com/holmanb/buildtest/internals/logger"
-	"github.com/holmanb/buildtest/internals/overlord/state"
+	"github.com/holmanb/devserver/internals/logger"
+	"github.com/holmanb/devserver/internals/overlord/state"
 )
 
 const (

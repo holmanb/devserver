@@ -31,10 +31,10 @@ import (
 
 	. "gopkg.in/check.v1"
 
-	"github.com/holmanb/buildtest/internals/osutil"
-	"github.com/holmanb/buildtest/internals/osutil/squashfs"
-	"github.com/holmanb/buildtest/internals/systemd"
-	"github.com/holmanb/buildtest/internals/testutil"
+	"github.com/holmanb/devserver/internals/osutil"
+	"github.com/holmanb/devserver/internals/osutil/squashfs"
+	"github.com/holmanb/devserver/internals/systemd"
+	"github.com/holmanb/devserver/internals/testutil"
 )
 
 type testreporter struct {

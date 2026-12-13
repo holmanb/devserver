@@ -24,7 +24,7 @@ import (
 
 	"github.com/canonical/go-flags"
 
-	cmdpkg "github.com/holmanb/buildtest/cmd"
+	cmdpkg "github.com/holmanb/devserver/cmd"
 )
 
 const cmdHelpSummary = "Show help about a command"

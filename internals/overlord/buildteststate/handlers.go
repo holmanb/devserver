@@ -29,11 +29,11 @@ import (
 	"golang.org/x/sys/unix"
 	"gopkg.in/tomb.v2"
 
-	"github.com/holmanb/buildtest/internals/logger"
-	"github.com/holmanb/buildtest/internals/overlord/state"
-	"github.com/holmanb/buildtest/internals/ptyutil"
-	"github.com/holmanb/buildtest/internals/reaper"
-	"github.com/holmanb/buildtest/internals/wsutil"
+	"github.com/holmanb/devserver/internals/logger"
+	"github.com/holmanb/devserver/internals/overlord/state"
+	"github.com/holmanb/devserver/internals/ptyutil"
+	"github.com/holmanb/devserver/internals/reaper"
+	"github.com/holmanb/devserver/internals/wsutil"
 )
 
 // doBuild handles the "build-test-build" task kind.

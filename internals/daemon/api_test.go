@@ -27,8 +27,8 @@ import (
 
 	"gopkg.in/check.v1"
 
-	"github.com/holmanb/buildtest/internals/overlord/restart"
-	"github.com/holmanb/buildtest/internals/reaper"
+	"github.com/holmanb/devserver/internals/overlord/restart"
+	"github.com/holmanb/devserver/internals/reaper"
 )
 
 var _ = check.Suite(&apiSuite{})

@@ -21,8 +21,8 @@ import (
 
 	. "gopkg.in/check.v1"
 
-	"github.com/holmanb/buildtest/internals/testutil"
-	"github.com/holmanb/buildtest/internals/timeutil"
+	"github.com/holmanb/devserver/internals/testutil"
+	"github.com/holmanb/devserver/internals/timeutil"
 )
 
 func Test(t *testing.T) {
