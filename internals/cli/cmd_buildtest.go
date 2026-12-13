@@ -346,11 +346,11 @@ func executeDebugBuild(cli *client.Client, opts *client.BuildOptions, output str
 	}
 
 	process, err := cli.BuildInteractive(&client.BuildOptions{
-		SourcePath: opts.SourcePath,
-		Timeout:    opts.Timeout,
-		Stdin:      debugOpts.stdin,
-		Stdout:     debugOpts.stdout,
-		Stderr:     debugOpts.stderr,
+		SourcePath:  opts.SourcePath,
+		Timeout:     opts.Timeout,
+		Stdin:       debugOpts.stdin,
+		Stdout:      debugOpts.stdout,
+		Stderr:      debugOpts.stderr,
 		Interactive: true,
 		Terminal:    true,
 		Width:       debugOpts.width,
@@ -395,12 +395,12 @@ func executeDebugTest(cli *client.Client, opts *client.TestOptions) error {
 	}
 
 	process, err := cli.TestInteractive(&client.TestOptions{
-		SourcePath: opts.SourcePath,
-		BuildID:    opts.BuildID,
-		Timeout:    opts.Timeout,
-		Stdin:      debugOpts.stdin,
-		Stdout:     debugOpts.stdout,
-		Stderr:     debugOpts.stderr,
+		SourcePath:  opts.SourcePath,
+		BuildID:     opts.BuildID,
+		Timeout:     opts.Timeout,
+		Stdin:       debugOpts.stdin,
+		Stdout:      debugOpts.stdout,
+		Stderr:      debugOpts.stderr,
 		Interactive: true,
 		Terminal:    true,
 		Width:       debugOpts.width,
@@ -471,11 +471,11 @@ func executeDebugBuildTest(cli *client.Client, opts *client.BuildTestOptions) er
 
 	// Phase 2: interactive test against the build's workspace.
 	testProcess, err := cli.TestInteractive(&client.TestOptions{
-		BuildID:    buildResult.Build.ID,
-		Timeout:    opts.Timeout,
-		Stdin:      debugOpts.stdin,
-		Stdout:     debugOpts.stdout,
-		Stderr:     debugOpts.stderr,
+		BuildID:     buildResult.Build.ID,
+		Timeout:     opts.Timeout,
+		Stdin:       debugOpts.stdin,
+		Stdout:      debugOpts.stdout,
+		Stderr:      debugOpts.stderr,
 		Interactive: true,
 		Terminal:    true,
 		Width:       debugOpts.width,

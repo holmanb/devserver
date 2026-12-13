@@ -32,10 +32,10 @@ import (
 const (
 	MaxOutputSize        = maxOutputSize
 	MaxBuildRetries      = maxBuildRetries
-	WsStdoutExport      = WsStdout
-	WsStderrExport      = WsStderr
-	WsStdioExport       = WsStdio
-	WsControlExport     = WsControl
+	WsStdoutExport       = WsStdout
+	WsStderrExport       = WsStderr
+	WsStdioExport        = WsStdio
+	WsControlExport      = WsControl
 	ConnectTimeoutExport = connectTimeout
 )
 

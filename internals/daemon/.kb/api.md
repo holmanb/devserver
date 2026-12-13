@@ -27,7 +27,9 @@ model.
 | `/v1/changes/{id}` | GET, POST | POST action: `abort` |
 | `/v1/changes/{id}/wait` | GET | long-poll, `timeout` query |
 | `/v1/tasks/{task-id}/websocket/{websocket-id}` | GET | streaming/interactive IO |
-| `/v1/build-test` | POST | multipart upload, async response |
+| `/v1/builds` | POST | multipart upload, async response; change kind `build` |
+| `/v1/builds/{id}/snap` | GET | serves the build's snap artifact (404 if swept) |
+| `/v1/tests` | POST | multipart (source) or JSON `{"build": "<id>"}`; async response; change kind `test`; 409 if the referenced build is not done |
 
 ## Transports
 

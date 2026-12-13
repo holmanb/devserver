@@ -439,7 +439,7 @@ func (client *Client) TestInteractive(opts *TestOptions) (*JobProcess, error) {
 // input.
 func (client *Client) BuildTest(opts *BuildTestOptions) (*BuildTestResult, error) {
 	buildOpts := &BuildOptions{
-		SourcePath: opts.SourcePath,
+		SourcePath:  opts.SourcePath,
 		Timeout:     opts.Timeout,
 		Stdout:      opts.Stdout,
 		Stderr:      opts.Stderr,
@@ -691,9 +691,9 @@ type JobProcess struct {
 
 // jobCommand represents a command sent over the control websocket.
 type jobCommand struct {
-	Command string          `json:"command"`
-	Signal  *jobSignalArgs  `json:"signal,omitempty"`
-	Resize  *jobResizeArgs  `json:"resize,omitempty"`
+	Command string         `json:"command"`
+	Signal  *jobSignalArgs `json:"signal,omitempty"`
+	Resize  *jobResizeArgs `json:"resize,omitempty"`
 }
 
 type jobSignalArgs struct {

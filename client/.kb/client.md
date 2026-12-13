@@ -1,18 +1,10 @@
 # Preface
 
-The Go client for the daemon's HTTP API: request flow, output streaming, and
-interactive mode. Read before changing `BuildTest` or websocket handling.
+The Go client for the daemon's HTTP API: request flow, output streaming,
+and interactive mode. Read before changing `Build`, `Test`, or websocket
+handling.
 
 IMPORTANT: Read the `.kb/agents.md` file.
-
-
-# Laws
-
-## §1 - Websocket lifetime
-
-A task's websockets are registered when the task starts running and
-unregistered when it finishes. Clients must poll the change until the task
-has started before connecting.
 
 
 # Concepts
@@ -21,29 +13,40 @@ has started before connecting.
 
 - `New(&Config{...})`; empty `BaseURL` means unix-socket transport
   (`Socket` path), otherwise HTTP(S) to `BaseURL`.
-- Methods: `BuildTest`, `BuildTestInteractive`, `Changes`, `Change`,
-  `WaitChange`, `Abort`, `Health`, `SysInfo`.
+- Methods: `Build`, `BuildWithChangeID`, `BuildInteractive`, `Test`,
+  `TestInteractive`, `BuildTest` (chains build+test), `DownloadSnap`,
+  `Changes`, `Change`, `WaitChange`, `Abort`, `Health`, `SysInfo`.
 
-## BuildTest request
+## Build and test requests
 
 - `createSourceTarball` tars `SourcePath` client-side; the POST to
-  `/v1/build-test` is multipart with a `request` JSON part and a `source`
-  tarball part. The daemon rejects multipart boundaries shorter than 32
-  chars (RFC 2046).
+  `/v1/builds` (or `/v1/tests` with source) is multipart with a
+  `request` JSON part and a `source` tarball part. The daemon rejects
+  multipart boundaries shorter than 32 chars (RFC 2046).
+- `Test` with `BuildID` sends JSON `{"build": "<id>"}` instead — no
+  upload. Exactly one of `SourcePath`/`BuildID` must be set.
+- `BuildTest` chains the primitives: `BuildWithChangeID`, then (if the
+  build succeeded) `Test` with `BuildID`. The build's output is the
+  test's input.
 - With `Stdout`/`Stderr` writers set, output streams live over task
   websockets; otherwise results are read from task `api-data` after
   `WaitChange`. The wait timeout is the request timeout plus a 30s buffer.
+- `DownloadSnap` GETs `/v1/builds/{id}/snap` (RawRequest) and copies the
+  body to the writer.
 
-## Streaming ordering constraint
+## Streaming
 
-Per §1, executions register at task start. Since the test task starts only
-after the build task finishes, the client connects the build websockets
-first, polls until the build task is `Done` (or the change is ready), and
-only then connects the test websockets.
+A task's websocket execution is registered only when the task starts
+running, but with one task per change the client simply polls the change
+until the task appears, then connects the `stdout`/`stderr` websockets
+immediately. No phase choreography (the old build-then-run ordering
+constraint is gone).
 
 ## Interactive mode
 
-- `BuildTestInteractive` returns a `BuildTestProcess` offering `SendSignal`,
-  `SendResize` (JSON commands on the `*-control` websocket), and `Wait`.
-- Stdin is not forwarded to the build phase (snapcraft is non-interactive);
-  an "end" command is sent instead. Stdin feeds the run phase only.
+- `BuildInteractive`/`TestInteractive` return a `JobProcess` offering
+  `SendSignal`, `SendResize` (JSON commands on the `control` websocket),
+  and `Wait`.
+- Each phase is its own session: stdin feeds the stdio websocket of the
+  active task. The CLI's `build-test --debug` sequences two sessions
+  (build, then test against the build).
