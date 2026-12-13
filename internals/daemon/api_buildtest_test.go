@@ -26,231 +26,10 @@ import (
 	"net/textproto"
 
 	. "gopkg.in/check.v1"
+
+	"github.com/holmanb/devserver/internals/overlord/buildteststate"
+	"github.com/holmanb/devserver/internals/overlord/state"
 )
-
-func (s *apiSuite) TestPostBuildTestBadContentType(c *C) {
-	req, err := http.NewRequest("POST", "/v1/build-test", bytes.NewBufferString("data"))
-	c.Assert(err, IsNil)
-	req.Header.Set("Content-Type", "application/json")
-
-	rec := httptest.NewRecorder()
-	handler := v1PostBuildTest(apiCmd("/v1/build-test"), req, nil)
-	handler.ServeHTTP(rec, req)
-
-	c.Check(rec.Code, Equals, http.StatusBadRequest)
-	var rsp resp
-	c.Assert(json.NewDecoder(rec.Body).Decode(&rsp), IsNil)
-	c.Check(rsp.Status, Equals, 400)
-	c.Check(rsp.Result, NotNil)
-	result := rsp.Result.(map[string]any)
-	c.Check(result["message"], Matches, "must use multipart/form-data.*")
-}
-
-func (s *apiSuite) TestPostBuildTestInvalidBoundary(c *C) {
-	req, err := http.NewRequest("POST", "/v1/build-test", bytes.NewBufferString("data"))
-	c.Assert(err, IsNil)
-	req.Header.Set("Content-Type", "multipart/form-data; boundary=short")
-
-	rec := httptest.NewRecorder()
-	handler := v1PostBuildTest(apiCmd("/v1/build-test"), req, nil)
-	handler.ServeHTTP(rec, req)
-
-	c.Check(rec.Code, Equals, http.StatusBadRequest)
-	var rsp resp
-	c.Assert(json.NewDecoder(rec.Body).Decode(&rsp), IsNil)
-	c.Check(rsp.Status, Equals, 400)
-	c.Check(rsp.Result, NotNil)
-	result := rsp.Result.(map[string]any)
-	c.Check(result["message"], Matches, "invalid boundary.*")
-}
-
-func (s *apiSuite) TestPostBuildTestMissingMetadata(c *C) {
-	body := &bytes.Buffer{}
-	mw := multipart.NewWriter(body)
-	// Only write a source part, no metadata part.
-	sourcePart, err := mw.CreatePart(textproto.MIMEHeader{
-		"Content-Type":        {"application/gzip"},
-		"Content-Disposition": {`form-data; name="source"; filename="source.tar.gz"`},
-	})
-	c.Assert(err, IsNil)
-	_, err = io.Copy(sourcePart, bytes.NewBufferString("fake tarball"))
-	c.Assert(err, IsNil)
-	mw.Close()
-
-	req, err := http.NewRequest("POST", "/v1/build-test", body)
-	c.Assert(err, IsNil)
-	req.Header.Set("Content-Type", mw.FormDataContentType())
-
-	rec := httptest.NewRecorder()
-	handler := v1PostBuildTest(apiCmd("/v1/build-test"), req, nil)
-	handler.ServeHTTP(rec, req)
-
-	c.Check(rec.Code, Equals, http.StatusBadRequest)
-}
-
-func (s *apiSuite) TestPostBuildTestMissingSource(c *C) {
-	body := &bytes.Buffer{}
-	mw := multipart.NewWriter(body)
-
-	// Write metadata part only.
-	part, err := mw.CreatePart(textproto.MIMEHeader{
-		"Content-Type":        {"application/json"},
-		"Content-Disposition": {`form-data; name="request"`},
-	})
-	c.Assert(err, IsNil)
-	err = json.NewEncoder(part).Encode(&buildTestMetadata{})
-	c.Assert(err, IsNil)
-	mw.Close()
-
-	req, err := http.NewRequest("POST", "/v1/build-test", body)
-	c.Assert(err, IsNil)
-	req.Header.Set("Content-Type", mw.FormDataContentType())
-
-	rec := httptest.NewRecorder()
-	handler := v1PostBuildTest(apiCmd("/v1/build-test"), req, nil)
-	handler.ServeHTTP(rec, req)
-
-	c.Check(rec.Code, Equals, http.StatusBadRequest)
-}
-
-func (s *apiSuite) TestPostBuildTestInvalidTimeout(c *C) {
-	body := &bytes.Buffer{}
-	mw := multipart.NewWriter(body)
-
-	// Write metadata with invalid timeout.
-	part, err := mw.CreatePart(textproto.MIMEHeader{
-		"Content-Type":        {"application/json"},
-		"Content-Disposition": {`form-data; name="request"`},
-	})
-	c.Assert(err, IsNil)
-	err = json.NewEncoder(part).Encode(&buildTestMetadata{Timeout: "not-a-duration"})
-	c.Assert(err, IsNil)
-
-	// Write source part.
-	sourcePart, err := mw.CreatePart(textproto.MIMEHeader{
-		"Content-Type":        {"application/gzip"},
-		"Content-Disposition": {`form-data; name="source"; filename="source.tar.gz"`},
-	})
-	c.Assert(err, IsNil)
-	_, err = io.Copy(sourcePart, bytes.NewBufferString("fake tarball"))
-	c.Assert(err, IsNil)
-	mw.Close()
-
-	req, err := http.NewRequest("POST", "/v1/build-test", body)
-	c.Assert(err, IsNil)
-	req.Header.Set("Content-Type", mw.FormDataContentType())
-
-	rec := httptest.NewRecorder()
-	handler := v1PostBuildTest(apiCmd("/v1/build-test"), req, nil)
-	handler.ServeHTTP(rec, req)
-
-	c.Check(rec.Code, Equals, http.StatusBadRequest)
-	var rsp resp
-	c.Assert(json.NewDecoder(rec.Body).Decode(&rsp), IsNil)
-	c.Check(rsp.Status, Equals, 400)
-	c.Check(rsp.Result, NotNil)
-	result := rsp.Result.(map[string]any)
-	c.Check(result["message"], Matches, "invalid timeout.*")
-}
-
-func (s *apiSuite) TestPostBuildTestSuccess(c *C) {
-	d := s.daemon(c)
-	s.startOverlord()
-
-	// Create a minimal tarball.
-	tarballData := createTestTarballData(c, map[string]string{"hello.txt": "hello"})
-
-	body := &bytes.Buffer{}
-	mw := multipart.NewWriter(body)
-
-	// Write metadata part.
-	part, err := mw.CreatePart(textproto.MIMEHeader{
-		"Content-Type":        {"application/json"},
-		"Content-Disposition": {`form-data; name="request"`},
-	})
-	c.Assert(err, IsNil)
-	err = json.NewEncoder(part).Encode(&buildTestMetadata{})
-	c.Assert(err, IsNil)
-
-	// Write source part.
-	sourcePart, err := mw.CreatePart(textproto.MIMEHeader{
-		"Content-Type":        {"application/gzip"},
-		"Content-Disposition": {`form-data; name="source"; filename="source.tar.gz"`},
-	})
-	c.Assert(err, IsNil)
-	_, err = io.Copy(sourcePart, bytes.NewReader(tarballData))
-	c.Assert(err, IsNil)
-	mw.Close()
-
-	req, err := http.NewRequest("POST", "/v1/build-test", body)
-	c.Assert(err, IsNil)
-	req.Header.Set("Content-Type", mw.FormDataContentType())
-
-	cmd := apiCmd("/v1/build-test")
-	cmd.d = d
-
-	rec := httptest.NewRecorder()
-	handler := v1PostBuildTest(cmd, req, nil)
-	handler.ServeHTTP(rec, req)
-
-	c.Check(rec.Code, Equals, http.StatusAccepted)
-
-	// Parse the async response.
-	var rsp resp
-	c.Assert(json.NewDecoder(rec.Body).Decode(&rsp), IsNil)
-	c.Check(rsp.Type, Equals, ResponseTypeAsync)
-	c.Check(rsp.Change, Not(Equals), "")
-
-	// Verify the change was created in state.
-	st := d.overlord.State()
-	st.Lock()
-	chg := st.Change(rsp.Change)
-	c.Assert(chg, NotNil)
-	c.Check(chg.Kind(), Equals, "build-test")
-	st.Unlock()
-}
-
-func (s *apiSuite) TestPostBuildTestWithTimeout(c *C) {
-	d := s.daemon(c)
-	s.startOverlord()
-
-	tarballData := createTestTarballData(c, map[string]string{"hello.txt": "hello"})
-
-	body := &bytes.Buffer{}
-	mw := multipart.NewWriter(body)
-
-	// Write metadata with timeout.
-	part, err := mw.CreatePart(textproto.MIMEHeader{
-		"Content-Type":        {"application/json"},
-		"Content-Disposition": {`form-data; name="request"`},
-	})
-	c.Assert(err, IsNil)
-	err = json.NewEncoder(part).Encode(&buildTestMetadata{Timeout: "5m"})
-	c.Assert(err, IsNil)
-
-	// Write source part.
-	sourcePart, err := mw.CreatePart(textproto.MIMEHeader{
-		"Content-Type":        {"application/gzip"},
-		"Content-Disposition": {`form-data; name="source"; filename="source.tar.gz"`},
-	})
-	c.Assert(err, IsNil)
-	_, err = io.Copy(sourcePart, bytes.NewReader(tarballData))
-	c.Assert(err, IsNil)
-	mw.Close()
-
-	req, err := http.NewRequest("POST", "/v1/build-test", body)
-	c.Assert(err, IsNil)
-	req.Header.Set("Content-Type", mw.FormDataContentType())
-
-	cmd := apiCmd("/v1/build-test")
-	cmd.d = d
-
-	rec := httptest.NewRecorder()
-	handler := v1PostBuildTest(cmd, req, nil)
-	handler.ServeHTTP(rec, req)
-
-	c.Check(rec.Code, Equals, http.StatusAccepted)
-}
 
 // createTestTarballData creates a minimal .tar.gz as a byte slice.
 func createTestTarballData(c *C, files map[string]string) []byte {
@@ -278,25 +57,20 @@ func createTestTarballData(c *C, files map[string]string) []byte {
 	return buf.Bytes()
 }
 
-func (s *apiSuite) TestPostBuildTestInteractive(c *C) {
-	d := s.daemon(c)
-	s.startOverlord()
-
-	tarballData := createTestTarballData(c, map[string]string{"hello.txt": "hello"})
-
+// buildJobRequest builds a multipart build/test request with the given
+// metadata and tarball data.
+func buildJobRequest(c *C, path string, metadata any, tarballData []byte) (*http.Request, *bytes.Buffer) {
 	body := &bytes.Buffer{}
 	mw := multipart.NewWriter(body)
 
-	// Write metadata with interactive and terminal flags.
 	part, err := mw.CreatePart(textproto.MIMEHeader{
 		"Content-Type":        {"application/json"},
 		"Content-Disposition": {`form-data; name="request"`},
 	})
 	c.Assert(err, IsNil)
-	err = json.NewEncoder(part).Encode(&buildTestMetadata{Interactive: true, Terminal: true})
+	err = json.NewEncoder(part).Encode(metadata)
 	c.Assert(err, IsNil)
 
-	// Write source part.
 	sourcePart, err := mw.CreatePart(textproto.MIMEHeader{
 		"Content-Type":        {"application/gzip"},
 		"Content-Disposition": {`form-data; name="source"; filename="source.tar.gz"`},
@@ -306,20 +80,377 @@ func (s *apiSuite) TestPostBuildTestInteractive(c *C) {
 	c.Assert(err, IsNil)
 	mw.Close()
 
-	req, err := http.NewRequest("POST", "/v1/build-test", body)
+	req, err := http.NewRequest("POST", path, body)
+	c.Assert(err, IsNil)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	return req, body
+}
+
+func (s *apiSuite) TestPostBuildBadContentType(c *C) {
+	req, err := http.NewRequest("POST", "/v1/builds", bytes.NewBufferString("data"))
+	c.Assert(err, IsNil)
+	req.Header.Set("Content-Type", "application/json")
+
+	rec := httptest.NewRecorder()
+	handler := v1PostBuild(apiCmd("/v1/builds"), req, nil)
+	handler.ServeHTTP(rec, req)
+
+	c.Check(rec.Code, Equals, http.StatusBadRequest)
+	var rsp resp
+	c.Assert(json.NewDecoder(rec.Body).Decode(&rsp), IsNil)
+	c.Check(rsp.Status, Equals, 400)
+	c.Check(rsp.Result, NotNil)
+	result := rsp.Result.(map[string]any)
+	c.Check(result["message"], Matches, "must use multipart/form-data.*")
+}
+
+func (s *apiSuite) TestPostBuildInvalidBoundary(c *C) {
+	req, err := http.NewRequest("POST", "/v1/builds", bytes.NewBufferString("data"))
+	c.Assert(err, IsNil)
+	req.Header.Set("Content-Type", "multipart/form-data; boundary=short")
+
+	rec := httptest.NewRecorder()
+	handler := v1PostBuild(apiCmd("/v1/builds"), req, nil)
+	handler.ServeHTTP(rec, req)
+
+	c.Check(rec.Code, Equals, http.StatusBadRequest)
+	var rsp resp
+	c.Assert(json.NewDecoder(rec.Body).Decode(&rsp), IsNil)
+	c.Check(rsp.Status, Equals, 400)
+	c.Check(rsp.Result, NotNil)
+	result := rsp.Result.(map[string]any)
+	c.Check(result["message"], Matches, "invalid boundary.*")
+}
+
+func (s *apiSuite) TestPostBuildMissingMetadata(c *C) {
+	body := &bytes.Buffer{}
+	mw := multipart.NewWriter(body)
+	// Only write a source part, no metadata part.
+	sourcePart, err := mw.CreatePart(textproto.MIMEHeader{
+		"Content-Type":        {"application/gzip"},
+		"Content-Disposition": {`form-data; name="source"; filename="source.tar.gz"`},
+	})
+	c.Assert(err, IsNil)
+	_, err = io.Copy(sourcePart, bytes.NewBufferString("fake tarball"))
+	c.Assert(err, IsNil)
+	mw.Close()
+
+	req, err := http.NewRequest("POST", "/v1/builds", body)
 	c.Assert(err, IsNil)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 
-	cmd := apiCmd("/v1/build-test")
+	rec := httptest.NewRecorder()
+	handler := v1PostBuild(apiCmd("/v1/builds"), req, nil)
+	handler.ServeHTTP(rec, req)
+
+	c.Check(rec.Code, Equals, http.StatusBadRequest)
+}
+
+func (s *apiSuite) TestPostBuildMissingSource(c *C) {
+	body := &bytes.Buffer{}
+	mw := multipart.NewWriter(body)
+
+	// Write metadata part only.
+	part, err := mw.CreatePart(textproto.MIMEHeader{
+		"Content-Type":        {"application/json"},
+		"Content-Disposition": {`form-data; name="request"`},
+	})
+	c.Assert(err, IsNil)
+	err = json.NewEncoder(part).Encode(&jobMetadata{})
+	c.Assert(err, IsNil)
+	mw.Close()
+
+	req, err := http.NewRequest("POST", "/v1/builds", body)
+	c.Assert(err, IsNil)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+
+	rec := httptest.NewRecorder()
+	handler := v1PostBuild(apiCmd("/v1/builds"), req, nil)
+	handler.ServeHTTP(rec, req)
+
+	c.Check(rec.Code, Equals, http.StatusBadRequest)
+}
+
+func (s *apiSuite) TestPostBuildInvalidTimeout(c *C) {
+	tarballData := createTestTarballData(c, map[string]string{"hello.txt": "hello"})
+	req, _ := buildJobRequest(c, "/v1/builds", &jobMetadata{Timeout: "not-a-duration"}, tarballData)
+
+	rec := httptest.NewRecorder()
+	handler := v1PostBuild(apiCmd("/v1/builds"), req, nil)
+	handler.ServeHTTP(rec, req)
+
+	c.Check(rec.Code, Equals, http.StatusBadRequest)
+	var rsp resp
+	c.Assert(json.NewDecoder(rec.Body).Decode(&rsp), IsNil)
+	c.Check(rsp.Status, Equals, 400)
+	c.Check(rsp.Result, NotNil)
+	result := rsp.Result.(map[string]any)
+	c.Check(result["message"], Matches, "invalid timeout.*")
+}
+
+func (s *apiSuite) TestPostBuildSuccess(c *C) {
+	d := s.daemon(c)
+	s.startOverlord()
+
+	tarballData := createTestTarballData(c, map[string]string{"hello.txt": "hello"})
+	req, _ := buildJobRequest(c, "/v1/builds", &jobMetadata{}, tarballData)
+
+	cmd := apiCmd("/v1/builds")
 	cmd.d = d
 
 	rec := httptest.NewRecorder()
-	handler := v1PostBuildTest(cmd, req, nil)
+	handler := v1PostBuild(cmd, req, nil)
 	handler.ServeHTTP(rec, req)
 
 	c.Check(rec.Code, Equals, http.StatusAccepted)
+
+	// Parse the async response.
 	var rsp resp
 	c.Assert(json.NewDecoder(rec.Body).Decode(&rsp), IsNil)
 	c.Check(rsp.Type, Equals, ResponseTypeAsync)
 	c.Check(rsp.Change, Not(Equals), "")
+
+	// Verify the change was created in state.
+	st := d.overlord.State()
+	st.Lock()
+	chg := st.Change(rsp.Change)
+	c.Assert(chg, NotNil)
+	c.Check(chg.Kind(), Equals, "build")
+	st.Unlock()
+}
+
+func (s *apiSuite) TestPostBuildWithTimeout(c *C) {
+	d := s.daemon(c)
+	s.startOverlord()
+
+	tarballData := createTestTarballData(c, map[string]string{"hello.txt": "hello"})
+	req, _ := buildJobRequest(c, "/v1/builds", &jobMetadata{Timeout: "5m"}, tarballData)
+
+	cmd := apiCmd("/v1/builds")
+	cmd.d = d
+
+	rec := httptest.NewRecorder()
+	handler := v1PostBuild(cmd, req, nil)
+	handler.ServeHTTP(rec, req)
+
+	c.Check(rec.Code, Equals, http.StatusAccepted)
+}
+
+func (s *apiSuite) TestPostTestBadContentType(c *C) {
+	req, err := http.NewRequest("POST", "/v1/tests", bytes.NewBufferString("data"))
+	c.Assert(err, IsNil)
+	req.Header.Set("Content-Type", "text/plain")
+
+	rec := httptest.NewRecorder()
+	handler := v1PostTest(apiCmd("/v1/tests"), req, nil)
+	handler.ServeHTTP(rec, req)
+
+	c.Check(rec.Code, Equals, http.StatusBadRequest)
+	var rsp resp
+	c.Assert(json.NewDecoder(rec.Body).Decode(&rsp), IsNil)
+	c.Check(rsp.Status, Equals, 400)
+	c.Check(rsp.Result, NotNil)
+	result := rsp.Result.(map[string]any)
+	c.Check(result["message"], Matches, "must use multipart/form-data or application/json.*")
+}
+
+func (s *apiSuite) TestPostTestRefUnknownBuild(c *C) {
+	d := s.daemon(c)
+	s.startOverlord()
+
+	body := bytes.NewBufferString(`{"build": "1234"}`)
+	req, err := http.NewRequest("POST", "/v1/tests", body)
+	c.Assert(err, IsNil)
+	req.Header.Set("Content-Type", "application/json")
+
+	cmd := apiCmd("/v1/tests")
+	cmd.d = d
+
+	rec := httptest.NewRecorder()
+	handler := v1PostTest(cmd, req, nil)
+	handler.ServeHTTP(rec, req)
+
+	c.Check(rec.Code, Equals, http.StatusNotFound)
+}
+
+func (s *apiSuite) TestPostTestRefNotDone(c *C) {
+	d := s.daemon(c)
+	s.startOverlord()
+
+	// Create a build change directly in state, in DoStatus.
+	st := d.overlord.State()
+	st.Lock()
+	ts, err := buildteststate.Build(st, &buildteststate.BuildArgs{SourceTarball: "/dev/null"})
+	c.Assert(err, IsNil)
+	chg := st.NewChange("build", "Build source with snapcraft")
+	chg.AddAll(ts)
+	st.Unlock()
+
+	body := bytes.NewBufferString(`{"build": "` + chg.ID() + `"}`)
+	req, err := http.NewRequest("POST", "/v1/tests", body)
+	c.Assert(err, IsNil)
+	req.Header.Set("Content-Type", "application/json")
+
+	cmd := apiCmd("/v1/tests")
+	cmd.d = d
+
+	rec := httptest.NewRecorder()
+	handler := v1PostTest(cmd, req, nil)
+	handler.ServeHTTP(rec, req)
+
+	c.Check(rec.Code, Equals, http.StatusConflict)
+}
+
+func (s *apiSuite) TestPostTestRefNotABuild(c *C) {
+	d := s.daemon(c)
+	s.startOverlord()
+
+	// Create a test change directly in state (kind "test", not "build").
+	st := d.overlord.State()
+	st.Lock()
+	ts, err := buildteststate.Test(st, &buildteststate.TestArgs{BuildID: "nonexistent"})
+	c.Assert(err, IsNil)
+	chg := st.NewChange("test", "Run spread tests")
+	chg.AddAll(ts)
+	st.Unlock()
+
+	body := bytes.NewBufferString(`{"build": "` + chg.ID() + `"}`)
+	req, err := http.NewRequest("POST", "/v1/tests", body)
+	c.Assert(err, IsNil)
+	req.Header.Set("Content-Type", "application/json")
+
+	cmd := apiCmd("/v1/tests")
+	cmd.d = d
+
+	rec := httptest.NewRecorder()
+	handler := v1PostTest(cmd, req, nil)
+	handler.ServeHTTP(rec, req)
+
+	c.Check(rec.Code, Equals, http.StatusBadRequest)
+}
+
+func (s *apiSuite) TestPostTestMissingBuildField(c *C) {
+	d := s.daemon(c)
+	s.startOverlord()
+
+	body := bytes.NewBufferString(`{}`)
+	req, err := http.NewRequest("POST", "/v1/tests", body)
+	c.Assert(err, IsNil)
+	req.Header.Set("Content-Type", "application/json")
+
+	cmd := apiCmd("/v1/tests")
+	cmd.d = d
+
+	rec := httptest.NewRecorder()
+	handler := v1PostTest(cmd, req, nil)
+	handler.ServeHTTP(rec, req)
+
+	c.Check(rec.Code, Equals, http.StatusBadRequest)
+}
+
+func (s *apiSuite) TestPostTestSourceSuccess(c *C) {
+	d := s.daemon(c)
+	s.startOverlord()
+
+	tarballData := createTestTarballData(c, map[string]string{"hello.txt": "hello"})
+	req, _ := buildJobRequest(c, "/v1/tests", &jobMetadata{}, tarballData)
+
+	cmd := apiCmd("/v1/tests")
+	cmd.d = d
+
+	rec := httptest.NewRecorder()
+	handler := v1PostTest(cmd, req, nil)
+	handler.ServeHTTP(rec, req)
+
+	c.Check(rec.Code, Equals, http.StatusAccepted)
+
+	// Parse the async response.
+	var rsp resp
+	c.Assert(json.NewDecoder(rec.Body).Decode(&rsp), IsNil)
+	c.Check(rsp.Type, Equals, ResponseTypeAsync)
+	c.Check(rsp.Change, Not(Equals), "")
+
+	// Verify the change was created in state.
+	st := d.overlord.State()
+	st.Lock()
+	chg := st.Change(rsp.Change)
+	c.Assert(chg, NotNil)
+	c.Check(chg.Kind(), Equals, "test")
+	st.Unlock()
+}
+
+func (s *apiSuite) TestGetBuildSnapNotFound(c *C) {
+	d := s.daemon(c)
+
+	req, err := http.NewRequest("GET", "/v1/builds/1234/snap", nil)
+	c.Assert(err, IsNil)
+
+	cmd := apiCmd("/v1/builds/{id}/snap")
+	cmd.d = d
+	s.vars = map[string]string{"id": "1234"}
+
+	rec := httptest.NewRecorder()
+	handler := v1GetBuildSnap(cmd, req, nil)
+	handler.ServeHTTP(rec, req)
+
+	c.Check(rec.Code, Equals, http.StatusNotFound)
+}
+
+func (s *apiSuite) TestGetBuildSnapNotABuild(c *C) {
+	d := s.daemon(c)
+
+	// Create a test change directly in state.
+	st := d.overlord.State()
+	st.Lock()
+	ts, err := buildteststate.Test(st, &buildteststate.TestArgs{BuildID: "nonexistent"})
+	c.Assert(err, IsNil)
+	chg := st.NewChange("test", "Run spread tests")
+	chg.AddAll(ts)
+	st.Unlock()
+
+	req, err := http.NewRequest("GET", "/v1/builds/"+chg.ID()+"/snap", nil)
+	c.Assert(err, IsNil)
+
+	cmd := apiCmd("/v1/builds/{id}/snap")
+	cmd.d = d
+	s.vars = map[string]string{"id": chg.ID()}
+
+	rec := httptest.NewRecorder()
+	handler := v1GetBuildSnap(cmd, req, nil)
+	handler.ServeHTTP(rec, req)
+
+	c.Check(rec.Code, Equals, http.StatusBadRequest)
+}
+
+func (s *apiSuite) TestGetBuildSnapNoArtifact(c *C) {
+	d := s.daemon(c)
+	s.startOverlord()
+
+	// Create a build change directly in state, marked done with no
+	// snap-path in api-data.
+	st := d.overlord.State()
+	st.Lock()
+	ts, err := buildteststate.Build(st, &buildteststate.BuildArgs{SourceTarball: "/dev/null"})
+	c.Assert(err, IsNil)
+	chg := st.NewChange("build", "Build source with snapcraft")
+	chg.AddAll(ts)
+	for _, t := range chg.Tasks() {
+		t.Set("api-data", map[string]any{"exit-code": 0})
+		t.SetStatus(state.DoneStatus)
+	}
+	chg.SetStatus(state.DoneStatus)
+	st.Unlock()
+
+	req, err := http.NewRequest("GET", "/v1/builds/"+chg.ID()+"/snap", nil)
+	c.Assert(err, IsNil)
+
+	cmd := apiCmd("/v1/builds/{id}/snap")
+	cmd.d = d
+	s.vars = map[string]string{"id": chg.ID()}
+
+	rec := httptest.NewRecorder()
+	handler := v1GetBuildSnap(cmd, req, nil)
+	handler.ServeHTTP(rec, req)
+
+	c.Check(rec.Code, Equals, http.StatusNotFound)
 }

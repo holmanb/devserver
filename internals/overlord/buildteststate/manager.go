@@ -36,16 +36,14 @@ const (
 	handshakeTimeout = 5 * time.Second
 )
 
-// Websocket IDs for build-test streaming output.
+// Websocket IDs for task streaming output. Websockets are scoped by task
+// in the API path (/v1/tasks/{task-id}/websocket/{websocket-id}), so no
+// per-phase prefix is needed.
 const (
-	WsBuildStdout  = "build-stdout"
-	WsBuildStderr  = "build-stderr"
-	WsBuildStdio   = "build-stdio"   // bidirectional: stdin + stdout (interactive mode)
-	WsBuildControl = "build-control" // signal/resize commands (interactive mode)
-	WsRunStdout    = "run-stdout"
-	WsRunStderr    = "run-stderr"
-	WsRunStdio     = "run-stdio"   // bidirectional: stdin + stdout (interactive mode)
-	WsRunControl   = "run-control" // signal/resize commands (interactive mode)
+	WsStdout  = "stdout"
+	WsStderr  = "stderr"
+	WsStdio   = "stdio"   // bidirectional: stdin + stdout (interactive mode)
+	WsControl = "control" // signal/resize commands (interactive mode)
 )
 
 var websocketUpgrader = websocket.Upgrader{
@@ -61,10 +59,10 @@ type BuildTestManager struct {
 	executionsCond *sync.Cond
 }
 
-// buildTestExecution tracks the execution of a build-test task, including
-// websocket connections for streaming output.
+// buildTestExecution tracks the execution of a build or test task,
+// including websocket connections for streaming output.
 type buildTestExecution struct {
-	taskKind string // "build-test-build" or "build-test-run"
+	taskKind string // "build" or "test"
 
 	interactive      bool // whether interactive mode is enabled
 	terminal         bool // whether a PTY should be allocated
@@ -83,29 +81,39 @@ func NewManager(buildTestDir string, runner *state.TaskRunner) *BuildTestManager
 		executions:     make(map[string]*buildTestExecution),
 		executionsCond: sync.NewCond(&sync.Mutex{}),
 	}
-	runner.AddHandler(buildTaskKind, manager.doBuild, nil)
-	runner.AddHandler(runTaskKind, manager.doRun, nil)
+	runner.AddHandler(BuildTaskKind, manager.doBuild, nil)
+	runner.AddHandler(TestTaskKind, manager.doTest, nil)
 
-	// Clean up temp directory and cached setup after build task completes.
-	runner.AddCleanup(buildTaskKind, func(task *state.Task, tomb *tomb.Tomb) error {
+	// Clean up the cached setup after each task completes.
+	runner.AddCleanup(BuildTaskKind, func(task *state.Task, tomb *tomb.Tomb) error {
 		st := task.State()
 		st.Lock()
 		defer st.Unlock()
-		st.Cache(buildTestSetupKey{task.ID()}, nil)
+		st.Cache(buildSetupKey{task.ID()}, nil)
 		return nil
 	})
 
-	runner.AddCleanup(runTaskKind, func(task *state.Task, tomb *tomb.Tomb) error {
-		// Remove the temporary directory for this task's change.
+	runner.AddCleanup(TestTaskKind, func(task *state.Task, tomb *tomb.Tomb) error {
+		// Remove the temporary directory for this task's change, unless
+		// the test ran in a build's workspace (which the build owns).
 		st := task.State()
+		st.Lock()
+		setupObj := st.Cached(testSetupKey{task.ID()})
+		st.Unlock()
+
+		if setup, ok := setupObj.(*testSetup); ok && setup != nil && setup.BuildID != "" {
+			// Test ran in a build's workspace; the build change owns it.
+			return nil
+		}
+
 		st.Lock()
 		change := task.Change()
 		st.Unlock()
 
-		tempDir := filepath.Join(manager.buildTestDir, "build-test", change.ID())
+		tempDir := manager.tempDir(change.ID())
 		err := os.RemoveAll(tempDir)
 		if err != nil {
-			logger.Noticef("Cannot remove build-test temp dir %q: %v", tempDir, err)
+			logger.Noticef("Cannot remove test temp dir %q: %v", tempDir, err)
 		}
 		return nil
 	})
@@ -118,7 +126,7 @@ func (m *BuildTestManager) Ensure() error {
 	return nil
 }
 
-// tempDir returns the temporary directory path for a given change ID.
+// tempDir returns the workspace path for a given change ID.
 func (m *BuildTestManager) tempDir(changeID string) string {
 	return filepath.Join(m.buildTestDir, "build-test", changeID)
 }
@@ -236,7 +244,7 @@ func (e *buildTestExecution) connect(r *http.Request, w http.ResponseWriter, web
 	e.websockets[websocketID] = conn
 
 	// Signal that the control websocket is connected.
-	if websocketID == WsBuildControl || websocketID == WsRunControl {
+	if websocketID == WsControl {
 		select {
 		case <-e.controlConnected:
 			// Already closed.
@@ -252,7 +260,7 @@ func (e *buildTestExecution) connect(r *http.Request, w http.ResponseWriter, web
 	allConnected := true
 	for key, c := range e.websockets {
 		// Control websocket is not part of the I/O set.
-		if key == WsBuildControl || key == WsRunControl {
+		if key == WsControl {
 			continue
 		}
 		if c == nil {

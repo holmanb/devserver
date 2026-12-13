@@ -28,31 +28,25 @@ import (
 )
 
 // Export for testing.
-var (
-	BuildTaskKind = buildTaskKind
-	RunTaskKind   = runTaskKind
-)
 
-// Export for testing.
 const (
-	ExportedBuildEdge    = BuildEdge
-	ExportedRunEdge      = RunEdge
 	MaxOutputSize        = maxOutputSize
 	MaxBuildRetries      = maxBuildRetries
-	WsBuildStdoutExport  = WsBuildStdout
-	WsBuildStderrExport  = WsBuildStderr
-	WsBuildStdioExport   = WsBuildStdio
-	WsBuildControlExport = WsBuildControl
-	WsRunStdoutExport    = WsRunStdout
-	WsRunStderrExport    = WsRunStderr
-	WsRunStdioExport     = WsRunStdio
-	WsRunControlExport   = WsRunControl
+	WsStdoutExport      = WsStdout
+	WsStderrExport      = WsStderr
+	WsStdioExport       = WsStdio
+	WsControlExport     = WsControl
 	ConnectTimeoutExport = connectTimeout
 )
 
-// NewBuildTestSetupKey creates a buildTestSetupKey for testing.
-func NewBuildTestSetupKey(taskID string) any {
-	return buildTestSetupKey{taskID: taskID}
+// NewBuildSetupKey creates a buildSetupKey for testing.
+func NewBuildSetupKey(taskID string) any {
+	return buildSetupKey{taskID: taskID}
+}
+
+// NewTestSetupKey creates a testSetupKey for testing.
+func NewTestSetupKey(taskID string) any {
+	return testSetupKey{taskID: taskID}
 }
 
 // TempDir exports the tempDir method for testing.
@@ -96,10 +90,10 @@ func (w *limitWriter) Bytes() []byte {
 func (m *BuildTestManager) RunHandlerForTest(task *state.Task) error {
 	t := &tomb.Tomb{}
 	switch task.Kind() {
-	case buildTaskKind:
+	case BuildTaskKind:
 		return m.doBuild(task, t)
-	case runTaskKind:
-		return m.doRun(task, t)
+	case TestTaskKind:
+		return m.doTest(task, t)
 	default:
 		return fmt.Errorf("unknown task kind: %s", task.Kind())
 	}
@@ -108,16 +102,23 @@ func (m *BuildTestManager) RunHandlerForTest(task *state.Task) error {
 // RunCleanupForTest runs the cleanup handler for the given task.
 func (m *BuildTestManager) RunCleanupForTest(task *state.Task) error {
 	switch task.Kind() {
-	case buildTaskKind:
+	case BuildTaskKind:
 		// Build cleanup: clear cache entry.
 		st := task.State()
 		st.Lock()
 		defer st.Unlock()
-		st.Cache(buildTestSetupKey{task.ID()}, nil)
+		st.Cache(buildSetupKey{task.ID()}, nil)
 		return nil
-	case runTaskKind:
-		// Run cleanup: remove temp directory.
+	case TestTaskKind:
+		// Test cleanup: remove temp directory, unless the test ran in a
+		// build's workspace.
 		st := task.State()
+		st.Lock()
+		setupObj := st.Cached(testSetupKey{task.ID()})
+		st.Unlock()
+		if setup, ok := setupObj.(*testSetup); ok && setup != nil && setup.BuildID != "" {
+			return nil
+		}
 		st.Lock()
 		change := task.Change()
 		st.Unlock()
@@ -165,5 +166,8 @@ func (e *buildTestExecution) IOConnectedForTest() chan struct{} {
 	return e.ioConnected
 }
 
-// BuildTestSetupForTest exports the buildTestSetup type for testing.
-type BuildTestSetupForTest = buildTestSetup
+// BuildSetupForTest exports the buildSetup type for testing.
+type BuildSetupForTest = buildSetup
+
+// TestSetupForTest exports the testSetup type for testing.
+type TestSetupForTest = testSetup

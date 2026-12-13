@@ -21,6 +21,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -36,18 +37,18 @@ import (
 	"github.com/holmanb/devserver/internals/wsutil"
 )
 
-// doBuild handles the "build-test-build" task kind.
+// doBuild handles the "build" task kind.
 func (m *BuildTestManager) doBuild(task *state.Task, tomb *tomb.Tomb) error {
 	st := task.State()
 	st.Lock()
-	setupObj := st.Cached(buildTestSetupKey{task.ID()})
+	setupObj := st.Cached(buildSetupKey{task.ID()})
 	change := task.Change()
 	changeID := change.ID()
 	st.Unlock()
 
-	setup, ok := setupObj.(*buildTestSetup)
+	setup, ok := setupObj.(*buildSetup)
 	if !ok || setup == nil {
-		logger.Debugf("Cannot get build-test setup object for task %q (retried after restart?)", task.ID())
+		logger.Debugf("Cannot get build setup object for task %q (retried after restart?)", task.ID())
 		return nil
 	}
 
@@ -73,11 +74,11 @@ func (m *BuildTestManager) doBuild(task *state.Task, tomb *tomb.Tomb) error {
 	// Register execution for websocket streaming.
 	var wsIDs []string
 	if setup.Interactive {
-		wsIDs = []string{WsBuildStdio, WsBuildStderr, WsBuildControl}
+		wsIDs = []string{WsStdio, WsStderr, WsControl}
 	} else {
-		wsIDs = []string{WsBuildStdout, WsBuildStderr}
+		wsIDs = []string{WsStdout, WsStderr}
 	}
-	e := m.registerExecution(task.ID(), buildTaskKind, wsIDs, setup.Interactive, setup.Terminal, setup.Width, setup.Height)
+	e := m.registerExecution(task.ID(), BuildTaskKind, wsIDs, setup.Interactive, setup.Terminal, setup.Width, setup.Height)
 	defer m.unregisterExecution(task.ID())
 
 	// Run snapcraft in the temp directory.
@@ -97,9 +98,9 @@ func (m *BuildTestManager) doBuild(task *state.Task, tomb *tomb.Tomb) error {
 			ctx, cancel = context.WithTimeout(ctx, timeout)
 			defer cancel()
 		}
-		exitCode, stdout, stderr, buildErr = m.runCommandInteractive("snapcraft", tempDir, ctx, e, WsBuildStdio, WsBuildStderr, WsBuildControl)
+		exitCode, stdout, stderr, buildErr = m.runCommandInteractive("snapcraft", tempDir, ctx, e, WsStdio, WsStderr, WsControl)
 	} else {
-		exitCode, stdout, stderr, buildErr = m.runCommandStreaming("snapcraft", tempDir, timeout, tomb, e, WsBuildStdout, WsBuildStderr)
+		exitCode, stdout, stderr, buildErr = m.runCommandStreaming("snapcraft", tempDir, timeout, tomb, e, WsStdout, WsStderr)
 	}
 	if buildErr != nil {
 		return fmt.Errorf("cannot run snapcraft: %w", buildErr)
@@ -123,11 +124,11 @@ func (m *BuildTestManager) doBuild(task *state.Task, tomb *tomb.Tomb) error {
 		// Update retry count in state cache.
 		st.Lock()
 		setup.RetryCount++
-		st.Cache(buildTestSetupKey{task.ID()}, setup)
+		st.Cache(buildSetupKey{task.ID()}, setup)
 		st.Unlock()
 
 		// Re-register execution for websocket streaming on retry.
-		e2 := m.registerExecution(task.ID(), buildTaskKind, wsIDs, setup.Interactive, setup.Terminal, setup.Width, setup.Height)
+		e2 := m.registerExecution(task.ID(), BuildTaskKind, wsIDs, setup.Interactive, setup.Terminal, setup.Width, setup.Height)
 		defer m.unregisterExecution(task.ID())
 
 		// Retry the build.
@@ -138,9 +139,9 @@ func (m *BuildTestManager) doBuild(task *state.Task, tomb *tomb.Tomb) error {
 				ctx, cancel = context.WithTimeout(ctx, timeout)
 				defer cancel()
 			}
-			exitCode, stdout, stderr, buildErr = m.runCommandInteractive("snapcraft", tempDir, ctx, e2, WsBuildStdio, WsBuildStderr, WsBuildControl)
+			exitCode, stdout, stderr, buildErr = m.runCommandInteractive("snapcraft", tempDir, ctx, e2, WsStdio, WsStderr, WsControl)
 		} else {
-			exitCode, stdout, stderr, buildErr = m.runCommandStreaming("snapcraft", tempDir, timeout, tomb, e2, WsBuildStdout, WsBuildStderr)
+			exitCode, stdout, stderr, buildErr = m.runCommandStreaming("snapcraft", tempDir, timeout, tomb, e2, WsStdout, WsStderr)
 		}
 		if buildErr != nil {
 			return fmt.Errorf("cannot run snapcraft: %w", buildErr)
@@ -166,17 +167,26 @@ func (m *BuildTestManager) doBuild(task *state.Task, tomb *tomb.Tomb) error {
 		return nil
 	}
 
-	// Store the results in the task's api-data.
+	// Store the results in the task's api-data, including the snap
+	// artifact location so tests and downloads can find it.
 	st.Lock()
-	task.Set("api-data", map[string]any{
+	apiData := map[string]any{
 		"stdout":    stdout,
 		"stderr":    stderr,
 		"exit-code": exitCode,
-	})
+	}
+	if exitCode == 0 {
+		if snapPath, snapSize, snapErr := findSnapArtifact(tempDir); snapErr == nil {
+			apiData["snap-path"] = snapPath
+			apiData["snap-size"] = snapSize
+		} else {
+			logger.Noticef("Cannot find snap artifact in %q: %v", tempDir, snapErr)
+		}
+	}
+	task.Set("api-data", apiData)
 	st.Unlock()
 
-	// If the build failed, return an error so the change fails and the
-	// dependent run task does not execute.
+	// If the build failed, return an error so the change fails.
 	if exitCode != 0 {
 		return fmt.Errorf("snapcraft failed with exit code %d", exitCode)
 	}
@@ -184,64 +194,88 @@ func (m *BuildTestManager) doBuild(task *state.Task, tomb *tomb.Tomb) error {
 	return nil
 }
 
-// doRun handles the "build-test-run" task kind.
-func (m *BuildTestManager) doRun(task *state.Task, tomb *tomb.Tomb) error {
+// doTest handles the "test" task kind.
+func (m *BuildTestManager) doTest(task *state.Task, tomb *tomb.Tomb) error {
 	st := task.State()
 	st.Lock()
+	setupObj := st.Cached(testSetupKey{task.ID()})
 	change := task.Change()
 	changeID := change.ID()
 	st.Unlock()
 
-	tempDir := m.tempDir(changeID)
+	setup, ok := setupObj.(*testSetup)
+	if !ok || setup == nil {
+		logger.Debugf("Cannot get test setup object for task %q (retried after restart?)", task.ID())
+		return nil
+	}
 
-	// Determine timeout and interactive settings from the build task's setup.
-	var timeout time.Duration
-	var interactive, terminal bool
-	var width, height int
-	st.Lock()
-	for _, t := range change.Tasks() {
-		if t.Kind() == buildTaskKind {
-			setupObj := st.Cached(buildTestSetupKey{t.ID()})
-			if setup, ok := setupObj.(*buildTestSetup); ok && setup != nil {
-				timeout = setup.Timeout
-				interactive = setup.Interactive
-				terminal = setup.Terminal
-				width = setup.Width
-				height = setup.Height
-			}
-			break
+	// Determine the working directory for spread: either the workspace of
+	// a completed build, or this change's own workspace with the uploaded
+	// source extracted into it.
+	var workDir string
+	if setup.BuildID != "" {
+		workDir = m.tempDir(setup.BuildID)
+		if _, err := os.Stat(workDir); err != nil {
+			return fmt.Errorf("cannot run tests in build %q workspace: %w", setup.BuildID, err)
+		}
+		// Touch the workspace so retention sweeping treats it as active.
+		now := time.Now()
+		if err := os.Chtimes(workDir, now, now); err != nil {
+			logger.Debugf("Cannot update mtime of build %q workspace: %v", setup.BuildID, err)
+		}
+	} else {
+		workDir = m.tempDir(changeID)
+		err := os.MkdirAll(workDir, 0o755)
+		if err != nil {
+			return fmt.Errorf("cannot create temp directory %q: %w", workDir, err)
+		}
+
+		// Extract the source tarball into the temp directory.
+		err = extractTarball(setup.SourceTarball, workDir)
+		if err != nil {
+			return fmt.Errorf("cannot extract source tarball: %w", err)
+		}
+
+		// Remove the uploaded tarball after extraction.
+		err = os.Remove(setup.SourceTarball)
+		if err != nil {
+			logger.Noticef("Cannot remove uploaded tarball %q: %v", setup.SourceTarball, err)
 		}
 	}
-	st.Unlock()
 
 	// Register execution for websocket streaming.
 	var wsIDs []string
-	if interactive {
-		wsIDs = []string{WsRunStdio, WsRunStderr, WsRunControl}
+	if setup.Interactive {
+		wsIDs = []string{WsStdio, WsStderr, WsControl}
 	} else {
-		wsIDs = []string{WsRunStdout, WsRunStderr}
+		wsIDs = []string{WsStdout, WsStderr}
 	}
-	e := m.registerExecution(task.ID(), runTaskKind, wsIDs, interactive, terminal, width, height)
+	e := m.registerExecution(task.ID(), TestTaskKind, wsIDs, setup.Interactive, setup.Terminal, setup.Width, setup.Height)
 	defer m.unregisterExecution(task.ID())
 
-	// Run spread in the temp directory.
+	// Run spread in the working directory.
+	var timeout time.Duration
+	if setup.Timeout > 0 {
+		timeout = setup.Timeout
+	}
+
 	var exitCode int
 	var stdout, stderr string
-	var runErr error
+	var testErr error
 
-	if interactive {
+	if setup.Interactive {
 		ctx := tomb.Context(context.Background())
 		if timeout > 0 {
 			var cancel context.CancelFunc
 			ctx, cancel = context.WithTimeout(ctx, timeout)
 			defer cancel()
 		}
-		exitCode, stdout, stderr, runErr = m.runCommandInteractive("spread", tempDir, ctx, e, WsRunStdio, WsRunStderr, WsRunControl)
+		exitCode, stdout, stderr, testErr = m.runCommandInteractive("spread", workDir, ctx, e, WsStdio, WsStderr, WsControl)
 	} else {
-		exitCode, stdout, stderr, runErr = m.runCommandStreaming("spread", tempDir, timeout, tomb, e, WsRunStdout, WsRunStderr)
+		exitCode, stdout, stderr, testErr = m.runCommandStreaming("spread", workDir, timeout, tomb, e, WsStdout, WsStderr)
 	}
-	if runErr != nil {
-		return fmt.Errorf("cannot run spread: %w", runErr)
+	if testErr != nil {
+		return fmt.Errorf("cannot run spread: %w", testErr)
 	}
 
 	// Store the results in the task's api-data.
@@ -254,6 +288,23 @@ func (m *BuildTestManager) doRun(task *state.Task, tomb *tomb.Tomb) error {
 	st.Unlock()
 
 	return nil
+}
+
+// findSnapArtifact locates the snap file produced by snapcraft in the
+// given directory and returns its path and size.
+func findSnapArtifact(dir string) (path string, size int64, err error) {
+	matches, err := filepath.Glob(filepath.Join(dir, "*.snap"))
+	if err != nil {
+		return "", 0, err
+	}
+	if len(matches) == 0 {
+		return "", 0, fmt.Errorf("no snap file found")
+	}
+	info, err := os.Stat(matches[0])
+	if err != nil {
+		return "", 0, err
+	}
+	return matches[0], info.Size(), nil
 }
 
 // fakeRunCommand is used for testing to mock out command execution.
@@ -426,7 +477,7 @@ type buildTestResizeArgs struct {
 // controlLoop reads commands from the control websocket and handles them
 // (signal forwarding, terminal resize). It's modeled after cmdstate's
 // execution.controlLoop. The controlWsID parameter specifies which
-// websocket ID to use for this phase (e.g., WsBuildControl or WsRunControl).
+// websocket ID to use for this execution's control channel.
 func (e *buildTestExecution) controlLoop(taskID string, pidCh <-chan int, stop <-chan struct{}, ptyFd int, controlWsID string) {
 	logger.Debugf("Build-test %s: control handler waiting", taskID)
 	defer logger.Debugf("Build-test %s: control handler finished", taskID)

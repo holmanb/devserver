@@ -37,7 +37,7 @@ func (s *managerSuite) TestNewManager(c *C) {
 	_ = buildteststate.NewManager(buildTestDir, runner)
 }
 
-func (s *managerSuite) TestBuildTestValidation(c *C) {
+func (s *managerSuite) TestBuildValidation(c *C) {
 	st := state.New(nil)
 	runner := state.NewTaskRunner(st)
 	buildTestDir := c.MkDir()
@@ -46,15 +46,24 @@ func (s *managerSuite) TestBuildTestValidation(c *C) {
 	st.Lock()
 	defer st.Unlock()
 
-	args := &buildteststate.BuildTestArgs{
+	args := &buildteststate.BuildArgs{
 		SourceTarball: "",
 	}
-	ts, err := buildteststate.BuildTest(st, args)
+	ts, err := buildteststate.Build(st, args)
 	c.Assert(err, ErrorMatches, "must specify source tarball path")
+	c.Assert(ts, IsNil)
+
+	// Test validation: exactly one of source tarball or build ID.
+	ts, err = buildteststate.Test(st, &buildteststate.TestArgs{})
+	c.Assert(err, ErrorMatches, "must specify exactly one of source tarball path or build ID")
+	c.Assert(ts, IsNil)
+
+	ts, err = buildteststate.Test(st, &buildteststate.TestArgs{SourceTarball: "/a.tar.gz", BuildID: "1"})
+	c.Assert(err, ErrorMatches, "must specify exactly one of source tarball path or build ID")
 	c.Assert(ts, IsNil)
 }
 
-func (s *managerSuite) TestBuildTestCreatesTasks(c *C) {
+func (s *managerSuite) TestBuildCreatesTask(c *C) {
 	st := state.New(nil)
 	runner := state.NewTaskRunner(st)
 	buildTestDir := c.MkDir()
@@ -63,31 +72,32 @@ func (s *managerSuite) TestBuildTestCreatesTasks(c *C) {
 	st.Lock()
 	defer st.Unlock()
 
-	args := &buildteststate.BuildTestArgs{
+	args := &buildteststate.BuildArgs{
 		SourceTarball: "/some/path.tar.gz",
 	}
-	ts, err := buildteststate.BuildTest(st, args)
+	ts, err := buildteststate.Build(st, args)
 	c.Assert(err, IsNil)
 	c.Assert(ts, NotNil)
 
-	// Verify the task set has the expected edges.
-	buildTask, err := ts.Edge(buildteststate.ExportedBuildEdge)
-	c.Assert(err, IsNil)
-	c.Assert(buildTask, NotNil)
+	// Verify the task set has a single build task.
+	tasks := ts.Tasks()
+	c.Assert(tasks, HasLen, 1)
+	buildTask := tasks[0]
 	c.Check(buildTask.Kind(), Equals, buildteststate.BuildTaskKind)
 
-	runTask, err := ts.Edge(buildteststate.ExportedRunEdge)
-	c.Assert(err, IsNil)
-	c.Assert(runTask, NotNil)
-	c.Check(runTask.Kind(), Equals, buildteststate.RunTaskKind)
-
-	// Verify run task waits for build task.
-	c.Check(runTask.WaitTasks(), HasLen, 1)
-	c.Check(runTask.WaitTasks()[0].ID(), Equals, buildTask.ID())
-
 	// Verify setup is cached.
-	setupObj := st.Cached(buildteststate.NewBuildTestSetupKey(buildTask.ID()))
+	setupObj := st.Cached(buildteststate.NewBuildSetupKey(buildTask.ID()))
 	c.Assert(setupObj, NotNil)
+
+	// Test creates a single test task with its own setup.
+	ts, err = buildteststate.Test(st, &buildteststate.TestArgs{BuildID: "1"})
+	c.Assert(err, IsNil)
+	tasks = ts.Tasks()
+	c.Assert(tasks, HasLen, 1)
+	testTask := tasks[0]
+	c.Check(testTask.Kind(), Equals, buildteststate.TestTaskKind)
+	testSetupObj := st.Cached(buildteststate.NewTestSetupKey(testTask.ID()))
+	c.Assert(testSetupObj, NotNil)
 }
 
 func (s *managerSuite) TestTempDir(c *C) {
@@ -107,7 +117,7 @@ func (s *managerSuite) TestRegisterExecution(c *C) {
 	mgr := buildteststate.NewManager(buildTestDir, runner)
 
 	// Register an execution for a build task.
-	wsIDs := []string{buildteststate.WsBuildStdoutExport, buildteststate.WsBuildStderrExport}
+	wsIDs := []string{buildteststate.WsStdoutExport, buildteststate.WsStderrExport}
 	e := mgr.RegisterExecutionForTest("task-1", buildteststate.BuildTaskKind, wsIDs, false, false, 0, 0)
 	c.Assert(e, NotNil)
 
@@ -127,7 +137,7 @@ func (s *managerSuite) TestUnregisterExecution(c *C) {
 	buildTestDir := c.MkDir()
 	mgr := buildteststate.NewManager(buildTestDir, runner)
 
-	wsIDs := []string{buildteststate.WsBuildStdoutExport, buildteststate.WsBuildStderrExport}
+	wsIDs := []string{buildteststate.WsStdoutExport, buildteststate.WsStderrExport}
 	mgr.RegisterExecutionForTest("task-1", buildteststate.BuildTaskKind, wsIDs, false, false, 0, 0)
 
 	// Verify it exists.
@@ -148,7 +158,7 @@ func (s *managerSuite) TestWaitIOConnectedTimeout(c *C) {
 	buildTestDir := c.MkDir()
 	mgr := buildteststate.NewManager(buildTestDir, runner)
 
-	wsIDs := []string{buildteststate.WsBuildStdoutExport, buildteststate.WsBuildStderrExport}
+	wsIDs := []string{buildteststate.WsStdoutExport, buildteststate.WsStderrExport}
 	e := mgr.RegisterExecutionForTest("task-1", buildteststate.BuildTaskKind, wsIDs, false, false, 0, 0)
 
 	// WaitIOConnected should time out since no websockets are connected.
@@ -164,7 +174,7 @@ func (s *managerSuite) TestWaitIOConnectedSuccess(c *C) {
 	buildTestDir := c.MkDir()
 	mgr := buildteststate.NewManager(buildTestDir, runner)
 
-	wsIDs := []string{buildteststate.WsBuildStdoutExport, buildteststate.WsBuildStderrExport}
+	wsIDs := []string{buildteststate.WsStdoutExport, buildteststate.WsStderrExport}
 	e := mgr.RegisterExecutionForTest("task-1", buildteststate.BuildTaskKind, wsIDs, false, false, 0, 0)
 
 	// Close the ioConnected channel to simulate all websockets connected.
@@ -178,17 +188,13 @@ func (s *managerSuite) TestWaitIOConnectedSuccess(c *C) {
 }
 
 func (s *managerSuite) TestWebsocketConstants(c *C) {
-	c.Check(buildteststate.WsBuildStdoutExport, Equals, "build-stdout")
-	c.Check(buildteststate.WsBuildStderrExport, Equals, "build-stderr")
-	c.Check(buildteststate.WsRunStdoutExport, Equals, "run-stdout")
-	c.Check(buildteststate.WsRunStderrExport, Equals, "run-stderr")
+	c.Check(buildteststate.WsStdoutExport, Equals, "stdout")
+	c.Check(buildteststate.WsStderrExport, Equals, "stderr")
 }
 
 func (s *managerSuite) TestInteractiveWebsocketConstants(c *C) {
-	c.Check(buildteststate.WsBuildStdioExport, Equals, "build-stdio")
-	c.Check(buildteststate.WsBuildControlExport, Equals, "build-control")
-	c.Check(buildteststate.WsRunStdioExport, Equals, "run-stdio")
-	c.Check(buildteststate.WsRunControlExport, Equals, "run-control")
+	c.Check(buildteststate.WsStdioExport, Equals, "stdio")
+	c.Check(buildteststate.WsControlExport, Equals, "control")
 }
 
 func (s *managerSuite) TestRegisterExecutionInteractive(c *C) {
@@ -198,7 +204,7 @@ func (s *managerSuite) TestRegisterExecutionInteractive(c *C) {
 	mgr := buildteststate.NewManager(buildTestDir, runner)
 
 	// Register an execution with interactive mode.
-	wsIDs := []string{buildteststate.WsBuildStdioExport, buildteststate.WsBuildControlExport}
+	wsIDs := []string{buildteststate.WsStdioExport, buildteststate.WsControlExport}
 	e := mgr.RegisterExecutionForTest("task-1", buildteststate.BuildTaskKind, wsIDs, true, true, 0, 0)
 	c.Assert(e, NotNil)
 
@@ -219,7 +225,7 @@ func (s *managerSuite) TestRegisterExecutionNonInteractive(c *C) {
 	mgr := buildteststate.NewManager(buildTestDir, runner)
 
 	// Register an execution without interactive mode (default).
-	wsIDs := []string{buildteststate.WsBuildStdoutExport, buildteststate.WsBuildStderrExport}
+	wsIDs := []string{buildteststate.WsStdoutExport, buildteststate.WsStderrExport}
 	e := mgr.RegisterExecutionForTest("task-1", buildteststate.BuildTaskKind, wsIDs, false, false, 0, 0)
 	c.Assert(e, NotNil)
 
@@ -250,20 +256,19 @@ func (s *managerSuite) TestCleanupBuildTask(c *C) {
 	mgr := buildteststate.NewManager(buildTestDir, runner)
 
 	st.Lock()
-	args := &buildteststate.BuildTestArgs{
+	args := &buildteststate.BuildArgs{
 		SourceTarball: "/some/path.tar.gz",
 	}
-	ts, err := buildteststate.BuildTest(st, args)
+	ts, err := buildteststate.Build(st, args)
 	c.Assert(err, IsNil)
-	buildTask, err := ts.Edge(buildteststate.ExportedBuildEdge)
-	c.Assert(err, IsNil)
-	chg := st.NewChange("build-test", "Build source and run tests")
+	buildTask := ts.Tasks()[0]
+	chg := st.NewChange("build", "Build source with snapcraft")
 	chg.AddAll(ts)
 	st.Unlock()
 
 	// Verify setup is cached before cleanup.
 	st.Lock()
-	setupObj := st.Cached(buildteststate.NewBuildTestSetupKey(buildTask.ID()))
+	setupObj := st.Cached(buildteststate.NewBuildSetupKey(buildTask.ID()))
 	c.Assert(setupObj, NotNil)
 	st.Unlock()
 
@@ -273,26 +278,25 @@ func (s *managerSuite) TestCleanupBuildTask(c *C) {
 
 	// Verify setup cache is cleared after cleanup.
 	st.Lock()
-	setupObj = st.Cached(buildteststate.NewBuildTestSetupKey(buildTask.ID()))
+	setupObj = st.Cached(buildteststate.NewBuildSetupKey(buildTask.ID()))
 	c.Assert(setupObj, IsNil)
 	st.Unlock()
 }
 
-func (s *managerSuite) TestCleanupRunTask(c *C) {
+func (s *managerSuite) TestCleanupTestTask(c *C) {
 	st := state.New(nil)
 	runner := state.NewTaskRunner(st)
 	buildTestDir := c.MkDir()
 	mgr := buildteststate.NewManager(buildTestDir, runner)
 
 	st.Lock()
-	args := &buildteststate.BuildTestArgs{
+	args := &buildteststate.TestArgs{
 		SourceTarball: "/some/path.tar.gz",
 	}
-	ts, err := buildteststate.BuildTest(st, args)
+	ts, err := buildteststate.Test(st, args)
 	c.Assert(err, IsNil)
-	runTask, err := ts.Edge(buildteststate.ExportedRunEdge)
-	c.Assert(err, IsNil)
-	chg := st.NewChange("build-test", "Build source and run tests")
+	testTask := ts.Tasks()[0]
+	chg := st.NewChange("test", "Run spread tests")
 	chg.AddAll(ts)
 	changeID := chg.ID()
 	st.Unlock()
@@ -306,8 +310,8 @@ func (s *managerSuite) TestCleanupRunTask(c *C) {
 	_, err = os.Stat(tempDir)
 	c.Assert(err, IsNil)
 
-	// Run the run cleanup handler.
-	err = mgr.RunCleanupForTest(runTask)
+	// Run the test cleanup handler.
+	err = mgr.RunCleanupForTest(testTask)
 	c.Assert(err, IsNil)
 
 	// Verify temp dir is removed after cleanup.

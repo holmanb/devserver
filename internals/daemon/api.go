@@ -51,10 +51,19 @@ var API = []*Command{{
 	ReadAccess: OpenAccess{},
 	GET:        v1GetTaskWebsocket,
 }, {
-	Path:        "/v1/build-test",
+	Path:        "/v1/builds",
 	WriteAccess: OpenAccess{},
 	ReadAccess:  OpenAccess{},
-	POST:        v1PostBuildTest,
+	POST:        v1PostBuild,
+}, {
+	Path:       "/v1/builds/{id}/snap",
+	ReadAccess: OpenAccess{},
+	GET:        v1GetBuildSnap,
+}, {
+	Path:        "/v1/tests",
+	WriteAccess: OpenAccess{},
+	ReadAccess:  OpenAccess{},
+	POST:        v1PostTest,
 }}
 
 var (

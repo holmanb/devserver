@@ -201,6 +201,7 @@ var (
 	Unauthorized     = makeErrorResponder(http.StatusUnauthorized)
 	Forbidden        = makeErrorResponder(http.StatusForbidden)
 	NotFound         = makeErrorResponder(http.StatusNotFound)
+	Conflict         = makeErrorResponder(http.StatusConflict)
 	MethodNotAllowed = makeErrorResponder(http.StatusMethodNotAllowed)
 	ServerError      = makeErrorResponder(http.StatusInternalServerError)
 	GatewayTimeout   = makeErrorResponder(http.StatusGatewayTimeout)

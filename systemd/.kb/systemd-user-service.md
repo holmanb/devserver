@@ -7,6 +7,15 @@ the install script.
 IMPORTANT: Read the `.kb/agents.md` file.
 
 
+# Laws
+
+## §1 - Restart exit codes
+
+The daemon exits 10 (service failure), 11 (check failure), or 42 (wait for
+socket activation) to ask systemd to restart it. Keep these in
+`RestartForceExitStatus=` and never in `SuccessExitStatus=`.
+
+
 # Concepts
 
 ## Unit design (`systemd/user/devserver.service`)
@@ -16,12 +25,9 @@ IMPORTANT: Read the `.kb/agents.md` file.
   `NotifyAccess=main` suffices. Do not add `NotifyAccess=all`.
 - `Environment=DEVSERVER=%h/...` is valid: systemd expands `%h` in
   `Environment=` (via `unit_env_printf`).
-- Restart exit codes: the daemon exits 10 (service failure), 11 (check
-  failure), or 42 (wait for socket activation) to ask systemd to restart it
-  (`internals/cli/cmd_run.go`, `run`). These must NOT be listed in
-  `SuccessExitStatus=` — that would make `Restart=on-failure` treat them as
-  success and refuse to restart. Use `RestartForceExitStatus=10 11 42`
-  instead.
+- Restart exit codes (§1): set in `internals/cli/cmd_run.go` (`run`). Listing
+  them in `SuccessExitStatus=` would make `Restart=on-failure` treat them as
+  success and refuse to restart — hence `RestartForceExitStatus=`.
 - The unit has an `[Install]` section (`WantedBy=default.target`); without it
   `systemctl --user enable` fails.
 

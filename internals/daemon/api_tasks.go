@@ -20,6 +20,7 @@ import (
 	"os"
 
 	"github.com/holmanb/devserver/internals/logger"
+	"github.com/holmanb/devserver/internals/overlord/buildteststate"
 	"github.com/holmanb/devserver/internals/overlord/state"
 )
 
@@ -43,7 +44,7 @@ func v1GetTaskWebsocket(c *Command, req *http.Request, _ *UserState) Response {
 
 	var connect websocketConnectFunc
 	switch task.Kind() {
-	case "build-test-build", "build-test-run":
+	case buildteststate.BuildTaskKind, buildteststate.TestTaskKind:
 		buildTestMgr := c.d.overlord.BuildTestManager()
 		connect = buildTestMgr.Connect
 	default:

@@ -24,21 +24,109 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
+	"net/http"
 	"net/textproto"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
-	"github.com/gorilla/websocket"
-	"github.com/holmanb/devserver/internals/logger"
 	"github.com/holmanb/devserver/internals/wsutil"
 )
 
-// BuildTestOptions holds the options for a build-test request.
-type BuildTestOptions struct {
-	// SourcePath is the local path to the source directory to be built and tested.
+// BuildOptions holds the options for a build request.
+type BuildOptions struct {
+	// SourcePath is the local path to the source directory to be built.
 	// The directory will be tar'd and uploaded to the server.
+	SourcePath string
+
+	// Timeout is the optional overall timeout for the operation.
+	Timeout time.Duration
+
+	// Stdout is an optional writer for streaming build stdout output.
+	// If set, output is streamed in real-time via websockets. If nil, output
+	// is captured and returned in the result.
+	Stdout io.Writer
+
+	// Stderr is an optional writer for streaming build stderr output.
+	// If set, output is streamed in real-time via websockets. If nil, output
+	// is captured and returned in the result.
+	Stderr io.Writer
+
+	// Stdin is an optional reader for sending input to the build process.
+	// Only used when Interactive is true.
+	Stdin io.Reader
+
+	// Interactive enables interactive mode, allowing stdin to be forwarded
+	// to the build process via websockets. When true, Terminal should
+	// also be set to true for proper PTY support.
+	Interactive bool
+
+	// Terminal allocates a pseudo-terminal for the build process.
+	// Typically set to true when Interactive is true.
+	Terminal bool
+
+	// Width is the initial terminal width (columns) for the PTY.
+	// Only used when Interactive and Terminal are true.
+	Width int
+
+	// Height is the initial terminal height (rows) for the PTY.
+	// Only used when Interactive and Terminal are true.
+	Height int
+}
+
+// TestOptions holds the options for a test request. Exactly one of
+// SourcePath or BuildID must be set.
+type TestOptions struct {
+	// SourcePath is the local path to the source directory to be tested.
+	// The directory will be tar'd and uploaded to the server.
+	// Mutually exclusive with BuildID.
+	SourcePath string
+
+	// BuildID is the change ID of a completed build whose workspace the
+	// tests run in. Mutually exclusive with SourcePath.
+	BuildID string
+
+	// Timeout is the optional overall timeout for the operation.
+	Timeout time.Duration
+
+	// Stdout is an optional writer for streaming test stdout output.
+	// If set, output is streamed in real-time via websockets. If nil, output
+	// is captured and returned in the result.
+	Stdout io.Writer
+
+	// Stderr is an optional writer for streaming test stderr output.
+	// If set, output is streamed in real-time via websockets. If nil, output
+	// is captured and returned in the result.
+	Stderr io.Writer
+
+	// Stdin is an optional reader for sending input to the test process.
+	// Only used when Interactive is true.
+	Stdin io.Reader
+
+	// Interactive enables interactive mode, allowing stdin to be forwarded
+	// to the test process via websockets. When true, Terminal should
+	// also be set to true for proper PTY support.
+	Interactive bool
+
+	// Terminal allocates a pseudo-terminal for the test process.
+	// Typically set to true when Interactive is true.
+	Terminal bool
+
+	// Width is the initial terminal width (columns) for the PTY.
+	// Only used when Interactive and Terminal are true.
+	Width int
+
+	// Height is the initial terminal height (rows) for the PTY.
+	// Only used when Interactive and Terminal are true.
+	Height int
+}
+
+// BuildTestOptions holds the options for a combined build-then-test
+// request. The build's output (its workspace) is the test's input.
+type BuildTestOptions struct {
+	// SourcePath is the local path to the source directory to be built
+	// and tested. The directory will be tar'd and uploaded to the server.
 	SourcePath string
 
 	// Timeout is the optional overall timeout for the operation.
@@ -54,16 +142,16 @@ type BuildTestOptions struct {
 	// is captured and returned in the result.
 	Stderr io.Writer
 
-	// Stdin is an optional reader for sending input to the build/run processes.
-	// Only used when Interactive is true.
+	// Stdin is an optional reader for sending input to the build/test
+	// processes. Only used when Interactive is true.
 	Stdin io.Reader
 
 	// Interactive enables interactive mode, allowing stdin to be forwarded
-	// to the build/run processes via websockets. When true, Terminal should
+	// to the build/test processes via websockets. When true, Terminal should
 	// also be set to true for proper PTY support.
 	Interactive bool
 
-	// Terminal allocates a pseudo-terminal for the build/run processes.
+	// Terminal allocates a pseudo-terminal for the build/test processes.
 	// Typically set to true when Interactive is true.
 	Terminal bool
 
@@ -76,14 +164,11 @@ type BuildTestOptions struct {
 	Height int
 }
 
-// BuildTestResult holds the result of a build-test request.
-type BuildTestResult struct {
-	Build BuildResult `json:"build" yaml:"build"`
-	Run   *RunResult  `json:"run,omitempty" yaml:"run,omitempty"`
-}
-
 // BuildResult holds the result of the build step.
 type BuildResult struct {
+	// ID is the change ID of the build, for chaining tests or downloads.
+	ID string `json:"id" yaml:"id"`
+
 	Stdout           string `json:"stdout" yaml:"stdout"`
 	Stderr           string `json:"stderr" yaml:"stderr"`
 	ExitCode         int    `json:"exit-code" yaml:"exit-code"`
@@ -91,14 +176,21 @@ type BuildResult struct {
 	OriginalExitCode int    `json:"original-exit-code,omitempty" yaml:"original-exit-code,omitempty"`
 }
 
-// RunResult holds the result of the test run step.
-type RunResult struct {
+// TestResult holds the result of the test step.
+type TestResult struct {
 	Stdout   string `json:"stdout" yaml:"stdout"`
 	Stderr   string `json:"stderr" yaml:"stderr"`
 	ExitCode int    `json:"exit-code" yaml:"exit-code"`
 }
 
-type buildTestMetadataPayload struct {
+// BuildTestResult holds the result of a combined build-then-test request.
+type BuildTestResult struct {
+	Build BuildResult `json:"build" yaml:"build"`
+	Test  *TestResult `json:"test,omitempty" yaml:"test,omitempty"`
+}
+
+// jobMetadataPayload is the JSON metadata part of a build or test request.
+type jobMetadataPayload struct {
 	Timeout     string `json:"timeout,omitempty"`
 	Interactive bool   `json:"interactive,omitempty"`
 	Terminal    bool   `json:"terminal,omitempty"`
@@ -106,10 +198,78 @@ type buildTestMetadataPayload struct {
 	Height      int    `json:"height,omitempty"`
 }
 
-// BuildTest uploads the source code from SourcePath, builds it with snapcraft,
-// and runs spread tests. It returns the build and test results.
-func (client *Client) BuildTest(opts *BuildTestOptions) (*BuildTestResult, error) {
-	// Create a tarball from the source directory.
+// testRefPayload is the JSON body of a test request referencing a build.
+type testRefPayload struct {
+	Build string `json:"build"`
+}
+
+// Build uploads the source code from SourcePath and builds it with
+// snapcraft. The snap artifact remains on the server in the build's
+// workspace; use DownloadSnap to fetch it.
+func (client *Client) Build(opts *BuildOptions) (*BuildResult, error) {
+	result, _, err := client.BuildWithChangeID(opts)
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// BuildWithChangeID is like Build but also returns the build's change ID,
+// so callers can chain a test against the build's workspace.
+func (client *Client) BuildWithChangeID(opts *BuildOptions) (*BuildResult, string, error) {
+	tarball, err := createSourceTarball(opts.SourcePath)
+	if err != nil {
+		return nil, "", fmt.Errorf("cannot create source tarball: %w", err)
+	}
+	defer os.Remove(tarball.Name())
+	defer tarball.Close()
+
+	body, contentType, err := buildJobRequestBody(&jobMetadataPayload{
+		Timeout:     durationString(opts.Timeout),
+		Interactive: opts.Interactive,
+		Terminal:    opts.Terminal,
+		Width:       opts.Width,
+		Height:      opts.Height,
+	}, tarball)
+	if err != nil {
+		return nil, "", err
+	}
+
+	resp, err := client.Requester().Do(context.Background(), &RequestOptions{
+		Type:    AsyncRequest,
+		Method:  "POST",
+		Path:    "/v1/builds",
+		Headers: map[string]string{"Content-Type": contentType},
+		Body:    bytes.NewReader(body),
+	})
+	if err != nil {
+		return nil, "", err
+	}
+
+	if opts.Interactive {
+		return nil, "", fmt.Errorf("interactive mode is not supported by Build; use BuildInteractive")
+	}
+
+	if opts.Stdout != nil || opts.Stderr != nil {
+		result, err := client.streamJobResult(resp.ChangeID, "build", opts.Timeout, opts.Stdout, opts.Stderr)
+		if err != nil {
+			return nil, "", err
+		}
+		return result.Build, resp.ChangeID, nil
+	}
+
+	result, err := client.waitJobResult(resp.ChangeID, "build", opts.Timeout)
+	if err != nil {
+		return nil, "", err
+	}
+	return result.Build, resp.ChangeID, nil
+}
+
+// BuildInteractive starts an interactive build session. It returns a
+// JobProcess that can be used to send signals, resize the terminal, and
+// wait for completion. This is a non-blocking call — the caller should
+// set up signal forwarding and then call Wait() on the returned process.
+func (client *Client) BuildInteractive(opts *BuildOptions) (*JobProcess, error) {
 	tarball, err := createSourceTarball(opts.SourcePath)
 	if err != nil {
 		return nil, fmt.Errorf("cannot create source tarball: %w", err)
@@ -117,198 +277,298 @@ func (client *Client) BuildTest(opts *BuildTestOptions) (*BuildTestResult, error
 	defer os.Remove(tarball.Name())
 	defer tarball.Close()
 
-	// Build the multipart request.
-	var body bytes.Buffer
-	mw := multipart.NewWriter(&body)
-
-	// Encode metadata part.
-	part, err := mw.CreatePart(textproto.MIMEHeader{
-		"Content-Type":        {"application/json"},
-		"Content-Disposition": {`form-data; name="request"`},
-	})
+	body, contentType, err := buildJobRequestBody(&jobMetadataPayload{
+		Timeout:     durationString(opts.Timeout),
+		Interactive: true,
+		Terminal:    opts.Terminal,
+		Width:       opts.Width,
+		Height:      opts.Height,
+	}, tarball)
 	if err != nil {
-		return nil, fmt.Errorf("cannot encode metadata in request payload: %w", err)
+		return nil, err
 	}
 
-	metadata := buildTestMetadataPayload{}
-	if opts.Timeout != 0 {
-		metadata.Timeout = opts.Timeout.String()
-	}
-	if opts.Interactive {
-		metadata.Interactive = true
-		metadata.Terminal = opts.Terminal
-		metadata.Width = opts.Width
-		metadata.Height = opts.Height
-	}
-	if err := json.NewEncoder(part).Encode(&metadata); err != nil {
-		return nil, fmt.Errorf("cannot encode metadata: %w", err)
-	}
-
-	// Encode source tarball part.
-	sourcePart, err := mw.CreatePart(textproto.MIMEHeader{
-		"Content-Type":        {"application/gzip"},
-		"Content-Disposition": {`form-data; name="source"; filename="source.tar.gz"`},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("cannot encode source in request payload: %w", err)
-	}
-
-	// Write the tarball content.
-	if _, err := tarball.Seek(0, 0); err != nil {
-		return nil, fmt.Errorf("cannot seek tarball: %w", err)
-	}
-	if _, err := io.Copy(sourcePart, tarball); err != nil {
-		return nil, fmt.Errorf("cannot write source tarball: %w", err)
-	}
-
-	// Close the multipart writer and capture the complete body.
-	contentType := mw.FormDataContentType()
-	mw.Close()
-
-	// Send the async request.
 	resp, err := client.Requester().Do(context.Background(), &RequestOptions{
 		Type:    AsyncRequest,
 		Method:  "POST",
-		Path:    "/v1/build-test",
+		Path:    "/v1/builds",
 		Headers: map[string]string{"Content-Type": contentType},
-		Body:    bytes.NewReader(body.Bytes()),
+		Body:    bytes.NewReader(body),
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	// Determine if we should stream output via websockets.
-	streaming := opts.Stdout != nil || opts.Stderr != nil
+	return client.jobInteractive(resp.ChangeID, "build", opts)
+}
 
-	if streaming {
-		return client.buildTestStreaming(resp.ChangeID, opts)
+// Test runs spread tests, either against an uploaded source tree
+// (SourcePath) or in the workspace of a completed build (BuildID).
+func (client *Client) Test(opts *TestOptions) (*TestResult, error) {
+	if (opts.SourcePath == "") == (opts.BuildID == "") {
+		return nil, fmt.Errorf("must specify exactly one of source path or build ID")
 	}
 
-	// Non-streaming: wait for the change to complete and extract results.
-	waitOpts := &WaitChangeOptions{}
-	if opts.Timeout != 0 {
-		waitOpts.Timeout = opts.Timeout + 30*time.Second // extra buffer beyond command timeout
+	var resp *RequestResponse
+	if opts.BuildID != "" {
+		// Test against an existing build's workspace.
+		payload, err := json.Marshal(&testRefPayload{Build: opts.BuildID})
+		if err != nil {
+			return nil, fmt.Errorf("cannot encode request body: %w", err)
+		}
+		resp, err = client.Requester().Do(context.Background(), &RequestOptions{
+			Type:    AsyncRequest,
+			Method:  "POST",
+			Path:    "/v1/tests",
+			Headers: map[string]string{"Content-Type": "application/json"},
+			Body:    bytes.NewReader(payload),
+		})
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		tarball, err := createSourceTarball(opts.SourcePath)
+		if err != nil {
+			return nil, fmt.Errorf("cannot create source tarball: %w", err)
+		}
+		defer os.Remove(tarball.Name())
+		defer tarball.Close()
+
+		body, contentType, err := buildJobRequestBody(&jobMetadataPayload{
+			Timeout:     durationString(opts.Timeout),
+			Interactive: opts.Interactive,
+			Terminal:    opts.Terminal,
+			Width:       opts.Width,
+			Height:      opts.Height,
+		}, tarball)
+		if err != nil {
+			return nil, err
+		}
+
+		resp, err = client.Requester().Do(context.Background(), &RequestOptions{
+			Type:    AsyncRequest,
+			Method:  "POST",
+			Path:    "/v1/tests",
+			Headers: map[string]string{"Content-Type": contentType},
+			Body:    bytes.NewReader(body),
+		})
+		if err != nil {
+			return nil, err
+		}
 	}
-	change, err := client.WaitChange(resp.ChangeID, waitOpts)
+
+	if opts.Interactive {
+		return nil, fmt.Errorf("interactive mode is not supported by Test; use TestInteractive")
+	}
+
+	if opts.Stdout != nil || opts.Stderr != nil {
+		result, err := client.streamJobResult(resp.ChangeID, "test", opts.Timeout, opts.Stdout, opts.Stderr)
+		if err != nil {
+			return nil, err
+		}
+		return result.Test, nil
+	}
+
+	result, err := client.waitJobResult(resp.ChangeID, "test", opts.Timeout)
 	if err != nil {
-		return nil, fmt.Errorf("cannot wait for build-test to complete: %w", err)
+		return nil, err
+	}
+	return result.Test, nil
+}
+
+// TestInteractive starts an interactive test session. It returns a
+// JobProcess for signal/resize control and waiting.
+func (client *Client) TestInteractive(opts *TestOptions) (*JobProcess, error) {
+	if (opts.SourcePath == "") == (opts.BuildID == "") {
+		return nil, fmt.Errorf("must specify exactly one of source path or build ID")
+	}
+
+	var resp *RequestResponse
+	if opts.BuildID != "" {
+		payload, err := json.Marshal(&testRefPayload{Build: opts.BuildID})
+		if err != nil {
+			return nil, fmt.Errorf("cannot encode request body: %w", err)
+		}
+		resp, err = client.Requester().Do(context.Background(), &RequestOptions{
+			Type:    AsyncRequest,
+			Method:  "POST",
+			Path:    "/v1/tests",
+			Headers: map[string]string{"Content-Type": "application/json"},
+			Body:    bytes.NewReader(payload),
+		})
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		tarball, err := createSourceTarball(opts.SourcePath)
+		if err != nil {
+			return nil, fmt.Errorf("cannot create source tarball: %w", err)
+		}
+		defer os.Remove(tarball.Name())
+		defer tarball.Close()
+
+		body, contentType, err := buildJobRequestBody(&jobMetadataPayload{
+			Timeout:     durationString(opts.Timeout),
+			Interactive: true,
+			Terminal:    opts.Terminal,
+			Width:       opts.Width,
+			Height:      opts.Height,
+		}, tarball)
+		if err != nil {
+			return nil, err
+		}
+
+		resp, err = client.Requester().Do(context.Background(), &RequestOptions{
+			Type:    AsyncRequest,
+			Method:  "POST",
+			Path:    "/v1/tests",
+			Headers: map[string]string{"Content-Type": contentType},
+			Body:    bytes.NewReader(body),
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return client.jobInteractive(resp.ChangeID, "test", opts)
+}
+
+// BuildTest uploads the source code from SourcePath, builds it with
+// snapcraft, and runs spread tests against the build's workspace. It
+// chains the build and test primitives: the build's output is the test's
+// input.
+func (client *Client) BuildTest(opts *BuildTestOptions) (*BuildTestResult, error) {
+	buildOpts := &BuildOptions{
+		SourcePath: opts.SourcePath,
+		Timeout:     opts.Timeout,
+		Stdout:      opts.Stdout,
+		Stderr:      opts.Stderr,
+		Stdin:       opts.Stdin,
+		Interactive: opts.Interactive,
+		Terminal:    opts.Terminal,
+		Width:       opts.Width,
+		Height:      opts.Height,
+	}
+
+	// Phase 1: build.
+	buildResult, buildChangeID, err := client.BuildWithChangeID(buildOpts)
+	if err != nil {
+		return nil, err
+	}
+	if buildResult.ExitCode != 0 {
+		return &BuildTestResult{Build: *buildResult}, nil
+	}
+
+	// Phase 2: test against the build's workspace.
+	testOpts := &TestOptions{
+		BuildID: buildChangeID,
+		Timeout: opts.Timeout,
+		Stdout:  opts.Stdout,
+		Stderr:  opts.Stderr,
+	}
+	testResult, err := client.Test(testOpts)
+	if err != nil {
+		return nil, err
+	}
+
+	return &BuildTestResult{Build: *buildResult, Test: testResult}, nil
+}
+
+// DownloadSnap fetches the snap artifact produced by the build with the
+// given change ID and writes it to w.
+func (client *Client) DownloadSnap(buildID string, w io.Writer) error {
+	resp, err := client.Requester().Do(context.Background(), &RequestOptions{
+		Type:   RawRequest,
+		Method: "GET",
+		Path:   "/v1/builds/" + buildID + "/snap",
+	})
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("cannot download snap for build %q: unexpected status %d", buildID, resp.StatusCode)
+	}
+
+	_, err = io.Copy(w, resp.Body)
+	return err
+}
+
+// durationString renders a duration for the request metadata, or "" if zero.
+func durationString(d time.Duration) string {
+	if d == 0 {
+		return ""
+	}
+	return d.String()
+}
+
+// buildJobRequestBody builds a multipart request body with a "request"
+// JSON metadata part and a "source" tarball part.
+func buildJobRequestBody(metadata *jobMetadataPayload, tarball *os.File) (body []byte, contentType string, err error) {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+
+	part, err := mw.CreatePart(textproto.MIMEHeader{
+		"Content-Type":        {"application/json"},
+		"Content-Disposition": {`form-data; name="request"`},
+	})
+	if err != nil {
+		return nil, "", fmt.Errorf("cannot encode metadata in request payload: %w", err)
+	}
+	if err := json.NewEncoder(part).Encode(metadata); err != nil {
+		return nil, "", fmt.Errorf("cannot encode metadata: %w", err)
+	}
+
+	sourcePart, err := mw.CreatePart(textproto.MIMEHeader{
+		"Content-Type":        {"application/gzip"},
+		"Content-Disposition": {`form-data; name="source"; filename="source.tar.gz"`},
+	})
+	if err != nil {
+		return nil, "", fmt.Errorf("cannot encode source in request payload: %w", err)
+	}
+
+	if _, err := tarball.Seek(0, 0); err != nil {
+		return nil, "", fmt.Errorf("cannot seek tarball: %w", err)
+	}
+	if _, err := io.Copy(sourcePart, tarball); err != nil {
+		return nil, "", fmt.Errorf("cannot write source tarball: %w", err)
+	}
+
+	mw.Close()
+	return buf.Bytes(), mw.FormDataContentType(), nil
+}
+
+// JobResult holds the result of a single-task job (build or test).
+type JobResult struct {
+	Build *BuildResult
+	Test  *TestResult
+}
+
+// waitJobResult waits for the change to complete and extracts the result
+// from the task's api-data.
+func (client *Client) waitJobResult(changeID, kind string, timeout time.Duration) (*JobResult, error) {
+	waitOpts := &WaitChangeOptions{}
+	if timeout != 0 {
+		waitOpts.Timeout = timeout + 30*time.Second // extra buffer beyond command timeout
+	}
+	change, err := client.WaitChange(changeID, waitOpts)
+	if err != nil {
+		return nil, fmt.Errorf("cannot wait for %s to complete: %w", kind, err)
 	}
 	if change.Err != "" {
 		return nil, errors.New(change.Err)
 	}
 
-	// Extract results from the change's tasks.
-	result := &BuildTestResult{}
-	for _, task := range change.Tasks {
-		switch task.Kind {
-		case "build-test-build":
-			result.Build = BuildResult{
-				Stdout:           taskGetString(task, "stdout"),
-				Stderr:           taskGetString(task, "stderr"),
-				ExitCode:         taskGetInt(task, "exit-code"),
-				Retried:          taskGetBool(task, "retried"),
-				OriginalExitCode: taskGetInt(task, "original-exit-code"),
-			}
-		case "build-test-run":
-			result.Run = &RunResult{
-				Stdout:   taskGetString(task, "stdout"),
-				Stderr:   taskGetString(task, "stderr"),
-				ExitCode: taskGetInt(task, "exit-code"),
-			}
-		}
-	}
-
-	return result, nil
+	return changeToJobResult(change, kind)
 }
 
-// buildTestStreaming handles the streaming case where Stdout/Stderr writers
-// are provided. It connects to websockets for each task and streams output
-// in real-time, then waits for the change to complete.
-//
-// Because the build and run tasks are sequential (run waits for build),
-// we must connect to the run task's websockets only after the build task
-// has completed, since the run task's execution is not registered until
-// it starts running.
-// BuildTestInteractive starts an interactive build-test session. It returns
-// a BuildTestProcess that can be used to send signals, resize the terminal,
-// and wait for completion. This is a non-blocking call — the caller should
-// set up signal forwarding and then call Wait() on the returned process.
-//
-// Unlike BuildTest(), this method requires Stdin, Stdout, and Stderr to be
-// set, and Interactive and Terminal should both be true.
-func (client *Client) BuildTestInteractive(opts *BuildTestOptions) (*BuildTestProcess, error) {
-	// Create a tarball from the source directory.
-	tarball, err := createSourceTarball(opts.SourcePath)
-	if err != nil {
-		return nil, fmt.Errorf("cannot create source tarball: %w", err)
-	}
-	defer os.Remove(tarball.Name())
-	defer tarball.Close()
-
-	// Build the multipart request.
-	var body bytes.Buffer
-	mw := multipart.NewWriter(&body)
-
-	// Encode metadata part.
-	part, err := mw.CreatePart(textproto.MIMEHeader{
-		"Content-Type":        {"application/json"},
-		"Content-Disposition": {`form-data; name="request"`},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("cannot encode metadata in request payload: %w", err)
-	}
-
-	metadata := buildTestMetadataPayload{}
-	if opts.Timeout != 0 {
-		metadata.Timeout = opts.Timeout.String()
-	}
-	metadata.Interactive = true
-	metadata.Terminal = opts.Terminal
-	metadata.Width = opts.Width
-	metadata.Height = opts.Height
-	if err := json.NewEncoder(part).Encode(&metadata); err != nil {
-		return nil, fmt.Errorf("cannot encode metadata: %w", err)
-	}
-
-	// Encode source tarball part.
-	sourcePart, err := mw.CreatePart(textproto.MIMEHeader{
-		"Content-Type":        {"application/gzip"},
-		"Content-Disposition": {`form-data; name="source"; filename="source.tar.gz"`},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("cannot encode source in request payload: %w", err)
-	}
-
-	// Write the tarball content.
-	if _, err := tarball.Seek(0, 0); err != nil {
-		return nil, fmt.Errorf("cannot seek tarball: %w", err)
-	}
-	if _, err := io.Copy(sourcePart, tarball); err != nil {
-		return nil, fmt.Errorf("cannot write source tarball: %w", err)
-	}
-
-	// Close the multipart writer and capture the complete body.
-	contentType := mw.FormDataContentType()
-	mw.Close()
-
-	// Send the async request.
-	resp, err := client.Requester().Do(context.Background(), &RequestOptions{
-		Type:    AsyncRequest,
-		Method:  "POST",
-		Path:    "/v1/build-test",
-		Headers: map[string]string{"Content-Type": contentType},
-		Body:    bytes.NewReader(body.Bytes()),
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	return client.buildTestInteractive(resp.ChangeID, opts)
-}
-
-func (client *Client) buildTestStreaming(changeID string, opts *BuildTestOptions) (*BuildTestResult, error) {
-	// Poll the change until tasks are available, so we can get task IDs
-	// and connect to websockets before the tasks complete.
+// streamJobResult connects to the task's websockets, streams output to the
+// provided writers, waits for the change to complete, and extracts the
+// result.
+func (client *Client) streamJobResult(changeID, kind string, timeout time.Duration, stdout, stderr io.Writer) (*JobResult, error) {
+	// Poll the change until the task is available, so we can get the task
+	// ID and connect to websockets before the task completes.
 	var change *Change
 	for {
 		var err error
@@ -323,91 +583,27 @@ func (client *Client) buildTestStreaming(changeID string, opts *BuildTestOptions
 		time.Sleep(100 * time.Millisecond)
 	}
 
-	// Find the build and run task IDs.
-	var buildTaskID, runTaskID string
-	for _, task := range change.Tasks {
-		switch task.Kind {
-		case "build-test-build":
-			buildTaskID = task.ID
-		case "build-test-run":
-			runTaskID = task.ID
-		}
-	}
+	taskID := change.Tasks[0].ID
 
-	// Connect to the build task's websockets immediately, since the build
-	// task starts first and its execution is registered right away.
+	// Connect to the task's websockets immediately; with one task per
+	// change, the execution is registered as soon as the task starts.
 	var writesDone []chan bool
-	if buildTaskID != "" {
-		buildStdoutDone, buildStderrDone := client.streamTaskOutput(buildTaskID, "build", opts.Stdout, opts.Stderr)
-		if buildStdoutDone != nil {
-			writesDone = append(writesDone, buildStdoutDone)
-		}
-		if buildStderrDone != nil {
-			writesDone = append(writesDone, buildStderrDone)
-		}
+	stdoutDone, stderrDone := client.streamTaskOutput(taskID, stdout, stderr)
+	if stdoutDone != nil {
+		writesDone = append(writesDone, stdoutDone)
 	}
-
-	// Wait for the build task to complete before connecting to the run
-	// task's websockets, since the run task's execution is not registered
-	// until the build task finishes and the run task starts.
-	waitOpts := &WaitChangeOptions{}
-	if opts.Timeout != 0 {
-		waitOpts.Timeout = opts.Timeout + 30*time.Second
-	}
-
-	// Poll the change until the build task is done (or the whole change is
-	// done, which may happen if the build fails and there's no run task).
-	for {
-		change, err := client.Change(changeID)
-		if err != nil {
-			return nil, fmt.Errorf("cannot get change %q: %w", changeID, err)
-		}
-		if change.Err != "" {
-			return nil, errors.New(change.Err)
-		}
-
-		// Check if the build task is done.
-		buildDone := false
-		for _, task := range change.Tasks {
-			if task.Kind == "build-test-build" && task.Status == "Done" {
-				buildDone = true
-			}
-		}
-
-		// If the build is done, or the whole change is ready, break out.
-		if buildDone || change.Ready {
-			break
-		}
-
-		time.Sleep(100 * time.Millisecond)
-	}
-
-	// Connect to the run task's websockets now that the build is done
-	// (the run task's execution should be registered).
-	if runTaskID != "" && change.Err == "" {
-		// Check if the build succeeded (non-zero exit code means the run
-		// task won't execute).
-		buildFailed := false
-		for _, task := range change.Tasks {
-			if task.Kind == "build-test-build" && taskGetInt(task, "exit-code") != 0 {
-				buildFailed = true
-			}
-		}
-		if !buildFailed {
-			runStdoutDone, runStderrDone := client.streamTaskOutput(runTaskID, "run", opts.Stdout, opts.Stderr)
-			if runStdoutDone != nil {
-				writesDone = append(writesDone, runStdoutDone)
-			}
-			if runStderrDone != nil {
-				writesDone = append(writesDone, runStderrDone)
-			}
-		}
+	if stderrDone != nil {
+		writesDone = append(writesDone, stderrDone)
 	}
 
 	// Wait for the change to complete.
+	waitOpts := &WaitChangeOptions{}
+	if timeout != 0 {
+		waitOpts.Timeout = timeout + 30*time.Second
+	}
 	change, err := client.WaitChange(changeID, waitOpts)
 	if err != nil {
-		return nil, fmt.Errorf("cannot wait for build-test to complete: %w", err)
+		return nil, fmt.Errorf("cannot wait for %s to complete: %w", kind, err)
 	}
 	if change.Err != "" {
 		return nil, errors.New(change.Err)
@@ -418,32 +614,46 @@ func (client *Client) buildTestStreaming(changeID string, opts *BuildTestOptions
 		<-done
 	}
 
-	// Extract results from the completed change.
-	result := &BuildTestResult{}
+	return changeToJobResult(change, kind)
+}
+
+// changeToJobResult extracts the job result from a completed change.
+func changeToJobResult(change *Change, kind string) (*JobResult, error) {
+	result := &JobResult{}
 	for _, task := range change.Tasks {
 		switch task.Kind {
-		case "build-test-build":
-			result.Build = BuildResult{
+		case "build":
+			result.Build = &BuildResult{
+				ID:               change.ID,
+				Stdout:           taskGetString(task, "stdout"),
+				Stderr:           taskGetString(task, "stderr"),
 				ExitCode:         taskGetInt(task, "exit-code"),
 				Retried:          taskGetBool(task, "retried"),
 				OriginalExitCode: taskGetInt(task, "original-exit-code"),
 			}
-		case "build-test-run":
-			result.Run = &RunResult{
+		case "test":
+			result.Test = &TestResult{
+				Stdout:   taskGetString(task, "stdout"),
+				Stderr:   taskGetString(task, "stderr"),
 				ExitCode: taskGetInt(task, "exit-code"),
 			}
 		}
 	}
-
+	if kind == "build" && result.Build == nil {
+		return nil, fmt.Errorf("change %q has no build task", change.ID)
+	}
+	if kind == "test" && result.Test == nil {
+		return nil, fmt.Errorf("change %q has no test task", change.ID)
+	}
 	return result, nil
 }
 
 // streamTaskOutput connects to the stdout and stderr websockets for a task
 // and streams output to the provided writers. Returns channels that are
 // closed when streaming is done for each websocket.
-func (client *Client) streamTaskOutput(taskID, prefix string, stdout, stderr io.Writer) (stdoutDone, stderrDone chan bool) {
+func (client *Client) streamTaskOutput(taskID string, stdout, stderr io.Writer) (stdoutDone, stderrDone chan bool) {
 	if stdout != nil {
-		stdoutConn, err := client.getTaskWebsocket(taskID, prefix+"-stdout")
+		stdoutConn, err := client.getTaskWebsocket(taskID, "stdout")
 		if err == nil {
 			stdoutDone = wsutil.WebsocketRecvStream(stdout, stdoutConn)
 			go func() {
@@ -454,7 +664,7 @@ func (client *Client) streamTaskOutput(taskID, prefix string, stdout, stderr io.
 	}
 
 	if stderr != nil {
-		stderrConn, err := client.getTaskWebsocket(taskID, prefix+"-stderr")
+		stderrConn, err := client.getTaskWebsocket(taskID, "stderr")
 		if err == nil {
 			stderrDone = wsutil.WebsocketRecvStream(stderr, stderrConn)
 			go func() {
@@ -467,9 +677,9 @@ func (client *Client) streamTaskOutput(taskID, prefix string, stdout, stderr io.
 	return stdoutDone, stderrDone
 }
 
-// BuildTestProcess represents a running interactive build-test process.
+// JobProcess represents a running interactive job (build or test).
 // Use Wait to wait for it to finish.
-type BuildTestProcess struct {
+type JobProcess struct {
 	changeID    string
 	client      *Client
 	timeout     time.Duration
@@ -479,33 +689,33 @@ type BuildTestProcess struct {
 	stdinDone   chan bool // only used by tests
 }
 
-// buildTestCommand represents a command sent over the control websocket.
-type buildTestCommand struct {
-	Command string               `json:"command"`
-	Signal  *buildTestSignalArgs `json:"signal,omitempty"`
-	Resize  *buildTestResizeArgs `json:"resize,omitempty"`
+// jobCommand represents a command sent over the control websocket.
+type jobCommand struct {
+	Command string          `json:"command"`
+	Signal  *jobSignalArgs  `json:"signal,omitempty"`
+	Resize  *jobResizeArgs  `json:"resize,omitempty"`
 }
 
-type buildTestSignalArgs struct {
+type jobSignalArgs struct {
 	Name string `json:"name"`
 }
 
-type buildTestResizeArgs struct {
+type jobResizeArgs struct {
 	Width  int `json:"width"`
 	Height int `json:"height"`
 }
 
-// SendSignal sends a signal to the running build or run process.
-func (p *BuildTestProcess) SendSignal(signal string) error {
+// SendSignal sends a signal to the running job process.
+func (p *JobProcess) SendSignal(signal string) error {
 	p.controlMu.Lock()
 	conn := p.controlConn
 	p.controlMu.Unlock()
 	if conn == nil {
 		return fmt.Errorf("no control websocket connection")
 	}
-	msg := buildTestCommand{
+	msg := jobCommand{
 		Command: "signal",
-		Signal: &buildTestSignalArgs{
+		Signal: &jobSignalArgs{
 			Name: signal,
 		},
 	}
@@ -513,16 +723,16 @@ func (p *BuildTestProcess) SendSignal(signal string) error {
 }
 
 // SendResize sends a terminal resize message to the running process.
-func (p *BuildTestProcess) SendResize(width, height int) error {
+func (p *JobProcess) SendResize(width, height int) error {
 	p.controlMu.Lock()
 	conn := p.controlConn
 	p.controlMu.Unlock()
 	if conn == nil {
 		return fmt.Errorf("no control websocket connection")
 	}
-	msg := buildTestCommand{
+	msg := jobCommand{
 		Command: "resize",
-		Resize: &buildTestResizeArgs{
+		Resize: &jobResizeArgs{
 			Width:  width,
 			Height: height,
 		},
@@ -530,15 +740,15 @@ func (p *BuildTestProcess) SendResize(width, height int) error {
 	return conn.WriteJSON(msg)
 }
 
-// Wait waits for the build-test process to finish and returns the result.
-func (p *BuildTestProcess) Wait() (*BuildTestResult, error) {
+// Wait waits for the job process to finish and returns the result.
+func (p *JobProcess) Wait() (*JobResult, error) {
 	waitOpts := &WaitChangeOptions{}
 	if p.timeout != 0 {
 		waitOpts.Timeout = p.timeout + 30*time.Second
 	}
 	change, err := p.client.WaitChange(p.changeID, waitOpts)
 	if err != nil {
-		return nil, fmt.Errorf("cannot wait for build-test to complete: %w", err)
+		return nil, fmt.Errorf("cannot wait for job to complete: %w", err)
 	}
 	if change.Err != "" {
 		return nil, errors.New(change.Err)
@@ -547,31 +757,27 @@ func (p *BuildTestProcess) Wait() (*BuildTestResult, error) {
 	// Wait for any remaining I/O to be flushed.
 	<-p.writesDone
 
-	// Extract results from the completed change.
-	result := &BuildTestResult{}
-	for _, task := range change.Tasks {
-		switch task.Kind {
-		case "build-test-build":
-			result.Build = BuildResult{
-				ExitCode:         taskGetInt(task, "exit-code"),
-				Retried:          taskGetBool(task, "retried"),
-				OriginalExitCode: taskGetInt(task, "original-exit-code"),
-			}
-		case "build-test-run":
-			result.Run = &RunResult{
-				ExitCode: taskGetInt(task, "exit-code"),
-			}
-		}
-	}
-
-	return result, nil
+	return changeToJobResult(change, "")
 }
 
-// buildTestInteractive handles the interactive case where the user wants
-// to send stdin to the build/run processes. It connects to stdio and
-// control websockets for each task phase.
-func (client *Client) buildTestInteractive(changeID string, opts *BuildTestOptions) (*BuildTestProcess, error) {
-	// Poll the change until tasks are available.
+// WaitStdinDone waits for the stdin forwarding to finish. This is useful
+// for tests to ensure all stdin has been sent before checking results.
+func (p *JobProcess) WaitStdinDone() {
+	if p.stdinDone != nil {
+		<-p.stdinDone
+	}
+}
+
+// jobInteractive handles the interactive case where the user wants to send
+// stdin to the job process. It connects to the stdio and control
+// websockets for the task.
+func (client *Client) jobInteractive(changeID, kind string, opts interface {
+	getStdin() io.Reader
+	getStdout() io.Writer
+	getStderr() io.Writer
+	getTimeout() time.Duration
+}) (*JobProcess, error) {
+	// Poll the change until the task is available.
 	var change *Change
 	for {
 		var err error
@@ -585,189 +791,82 @@ func (client *Client) buildTestInteractive(changeID string, opts *BuildTestOptio
 		time.Sleep(100 * time.Millisecond)
 	}
 
-	// Find the build and run task IDs.
-	var buildTaskID, runTaskID string
-	for _, task := range change.Tasks {
-		switch task.Kind {
-		case "build-test-build":
-			buildTaskID = task.ID
-		case "build-test-run":
-			runTaskID = task.ID
-		}
-	}
+	taskID := change.Tasks[0].ID
 
-	stdin := opts.Stdin
+	stdin := opts.getStdin()
 	if stdin == nil {
 		stdin = bytes.NewReader(nil)
 	}
-	stdout := opts.Stdout
+	stdout := opts.getStdout()
 	if stdout == nil {
 		stdout = io.Discard
 	}
 
-	// writesDone is closed when ALL I/O (build and run) is complete.
+	// writesDone is closed when ALL I/O is complete.
 	writesDone := make(chan struct{})
 	var wgIO sync.WaitGroup
 
-	// Create the process early so we can atomically swap control connections.
-	process := &BuildTestProcess{
+	process := &JobProcess{
 		changeID:   changeID,
 		client:     client,
-		timeout:    opts.Timeout,
+		timeout:    opts.getTimeout(),
 		writesDone: writesDone,
 	}
 
-	// Connect to the build task's websockets.
-	if buildTaskID != "" {
-		// Connect to build control websocket.
-		buildControlConn, err := client.getTaskWebsocket(buildTaskID, "build-control")
-		if err != nil {
-			return nil, fmt.Errorf("cannot connect to build control websocket: %w", err)
+	// Connect to the control websocket.
+	controlConn, err := client.getTaskWebsocket(taskID, "control")
+	if err != nil {
+		return nil, fmt.Errorf("cannot connect to control websocket: %w", err)
+	}
+	process.controlMu.Lock()
+	process.controlConn = controlConn
+	process.controlMu.Unlock()
+
+	// Connect to the stdio websocket (bidirectional).
+	stdioConn, err := client.getTaskWebsocket(taskID, "stdio")
+	if err != nil {
+		return nil, fmt.Errorf("cannot connect to stdio websocket: %w", err)
+	}
+
+	// Forward stdin to the stdio websocket.
+	stdinDone := wsutil.WebsocketSendStream(stdioConn, stdin, -1)
+	process.stdinDone = stdinDone
+
+	// Receive stdout from the stdio websocket.
+	stdoutDone := wsutil.WebsocketRecvStream(stdout, stdioConn)
+
+	// Connect to the stderr websocket if needed.
+	var stderrDone chan bool
+	var stderrConn clientWebsocket
+	if opts.getStderr() != nil {
+		stderrConn, err = client.getTaskWebsocket(taskID, "stderr")
+		if err == nil {
+			stderrDone = wsutil.WebsocketRecvStream(opts.getStderr(), stderrConn)
 		}
+	}
+
+	// Track I/O completion.
+	wgIO.Add(1)
+	go func() {
+		defer wgIO.Done()
+		<-stdinDone
+		<-stdoutDone
+		if stderrDone != nil {
+			<-stderrDone
+		}
+		_ = stdioConn.Close()
+		if stderrConn != nil {
+			_ = stderrConn.Close()
+		}
+		// Close the control websocket after I/O is done.
 		process.controlMu.Lock()
-		process.controlConn = buildControlConn
+		conn := process.controlConn
+		process.controlConn = nil
 		process.controlMu.Unlock()
-
-		// Connect to build stdio websocket (bidirectional).
-		buildStdioConn, err := client.getTaskWebsocket(buildTaskID, "build-stdio")
-		if err != nil {
-			return nil, fmt.Errorf("cannot connect to build stdio websocket: %w", err)
+		if conn != nil {
+			_ = conn.Close()
 		}
-
-		// Don't forward stdin to the build phase — snapcraft doesn't need
-		// interactive input. Send an "end" command to signal no stdin.
-		buildStdinDone := make(chan bool, 1)
-		go func() {
-			buildStdioConn.WriteMessage(websocket.TextMessage, []byte(`{"command":"end"}`))
-			close(buildStdinDone)
-		}()
-
-		// Receive stdout from the stdio websocket.
-		stdoutDone := wsutil.WebsocketRecvStream(stdout, buildStdioConn)
-
-		// Connect to build stderr websocket if needed.
-		var stderrDone chan bool
-		var buildStderrConn clientWebsocket
-		if opts.Stderr != nil {
-			buildStderrConn, err = client.getTaskWebsocket(buildTaskID, "build-stderr")
-			if err == nil {
-				stderrDone = wsutil.WebsocketRecvStream(opts.Stderr, buildStderrConn)
-			}
-		}
-
-		// Track build I/O completion.
-		// Note: we do NOT close buildControlConn here — it stays open
-		// until the run phase's control websocket replaces it, so that
-		// signals sent during the transition are not lost.
-		wgIO.Add(1)
-		go func() {
-			defer wgIO.Done()
-			<-buildStdinDone
-			<-stdoutDone
-			if stderrDone != nil {
-				<-stderrDone
-			}
-			_ = buildStdioConn.Close()
-			if buildStderrConn != nil {
-				_ = buildStderrConn.Close()
-			}
-		}()
-	}
-
-	// Wait for the build task to complete before connecting to run websockets.
-	for {
-		change, err := client.Change(changeID)
-		if err != nil {
-			return nil, fmt.Errorf("cannot get change %q: %w", changeID, err)
-		}
-		if change.Err != "" {
-			return nil, errors.New(change.Err)
-		}
-
-		buildDone := false
-		for _, task := range change.Tasks {
-			if task.Kind == "build-test-build" && task.Status == "Done" {
-				buildDone = true
-			}
-		}
-		if buildDone || change.Ready {
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-
-	// Connect to the run task's websockets if the build succeeded.
-	if runTaskID != "" && change.Err == "" {
-		buildFailed := false
-		for _, task := range change.Tasks {
-			if task.Kind == "build-test-build" && taskGetInt(task, "exit-code") != 0 {
-				buildFailed = true
-			}
-		}
-		if !buildFailed {
-			// Connect to run control websocket.
-			runControlConn, err := client.getTaskWebsocket(runTaskID, "run-control")
-			if err != nil {
-				logger.Debugf("Cannot connect to run control websocket: %v", err)
-			} else {
-				// Atomically swap the control connection from build to run.
-				// Close the old build control after the swap so signals
-				// sent during the transition are not lost.
-				process.controlMu.Lock()
-				oldConn := process.controlConn
-				process.controlConn = runControlConn
-				process.controlMu.Unlock()
-				if oldConn != nil {
-					_ = oldConn.Close()
-				}
-			}
-
-			// Connect to run stdio websocket.
-			runStdioConn, err := client.getTaskWebsocket(runTaskID, "run-stdio")
-			if err != nil {
-				logger.Debugf("Cannot connect to run stdio websocket: %v", err)
-			} else {
-				// Forward stdin to the run stdio websocket.
-				runStdinDone := wsutil.WebsocketSendStream(runStdioConn, stdin, -1)
-				process.stdinDone = runStdinDone
-				// Receive stdout from the run stdio websocket.
-				runStdoutDone := wsutil.WebsocketRecvStream(stdout, runStdioConn)
-
-				// Connect to run stderr websocket if needed.
-				var runStderrDone chan bool
-				var runStderrConn clientWebsocket
-				if opts.Stderr != nil {
-					runStderrConn, err = client.getTaskWebsocket(runTaskID, "run-stderr")
-					if err == nil {
-						runStderrDone = wsutil.WebsocketRecvStream(opts.Stderr, runStderrConn)
-					}
-				}
-
-				// Track run I/O completion.
-				wgIO.Add(1)
-				go func() {
-					defer wgIO.Done()
-					<-runStdinDone
-					<-runStdoutDone
-					if runStderrDone != nil {
-						<-runStderrDone
-					}
-					_ = runStdioConn.Close()
-					if runStderrConn != nil {
-						_ = runStderrConn.Close()
-					}
-					// Close the run control websocket after I/O is done.
-					process.controlMu.Lock()
-					conn := process.controlConn
-					process.controlConn = nil
-					process.controlMu.Unlock()
-					if conn != nil {
-						_ = conn.Close()
-					}
-				}()
-			}
-		}
-	}
+	}()
 
 	// Close writesDone when all I/O goroutines are done.
 	go func() {
@@ -778,13 +877,18 @@ func (client *Client) buildTestInteractive(changeID string, opts *BuildTestOptio
 	return process, nil
 }
 
-// WaitStdinDone waits for the stdin forwarding to finish. This is useful
-// for tests to ensure all stdin has been sent before checking results.
-func (p *BuildTestProcess) WaitStdinDone() {
-	if p.stdinDone != nil {
-		<-p.stdinDone
-	}
-}
+// getStdin/getStdout/getStderr/getTimeout let jobInteractive work with
+// both BuildOptions and TestOptions without duplication.
+
+func (o *BuildOptions) getStdin() io.Reader       { return o.Stdin }
+func (o *BuildOptions) getStdout() io.Writer      { return o.Stdout }
+func (o *BuildOptions) getStderr() io.Writer      { return o.Stderr }
+func (o *BuildOptions) getTimeout() time.Duration { return o.Timeout }
+
+func (o *TestOptions) getStdin() io.Reader       { return o.Stdin }
+func (o *TestOptions) getStdout() io.Writer      { return o.Stdout }
+func (o *TestOptions) getStderr() io.Writer      { return o.Stderr }
+func (o *TestOptions) getTimeout() time.Duration { return o.Timeout }
 
 // taskGetString extracts a string value from a task's data, returning "" if not found.
 func taskGetString(task *Task, key string) string {

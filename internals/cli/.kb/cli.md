@@ -7,6 +7,15 @@ adding commands or touching `cli.go`.
 IMPORTANT: Read the `.kb/agents.md` file.
 
 
+# Laws
+
+## §1 - Reaper before children
+
+The child-process reaper (`internals/reaper`) must be started before the
+daemon spawns any child processes. `runDaemon` starts it first and stops it
+last.
+
+
 # Concepts
 
 ## Commands
@@ -44,8 +53,9 @@ IMPORTANT: Read the `.kb/agents.md` file.
 
 ## Daemon startup (`runDaemon`)
 
-- Starts the child-process reaper (`internals/reaper`) before the daemon;
-  snapcraft/spread children rely on it.
+- Per §1, the reaper is started before the daemon and stopped after it;
+  snapcraft/spread children rely on it (they are re-parented to the daemon
+  via the subreaper flag and reaped by `reapChildren`).
 - `--create-dirs` creates the data dir (0o700); `maybeCopyBuildTestDir`
   seeds it from `DEVSERVER_COPY_ONCE` only when the dir is missing or empty.
 - A failed `sanityCheck` puts the daemon in degraded mode (non-GET requests

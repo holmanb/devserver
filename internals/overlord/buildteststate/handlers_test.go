@@ -47,28 +47,40 @@ func (s *handlersSuite) TearDownTest(c *C) {
 	buildteststate.FakeCleanCommand(nil)
 }
 
-// createBuildTestChange is a helper that creates a build-test change with
-// the build and run tasks, and returns the build and run tasks.
-func (s *handlersSuite) createBuildTestChange(c *C, args *buildteststate.BuildTestArgs) (buildTask, runTask *state.Task) {
+// createBuildChange is a helper that creates a build change with a single
+// build task, and returns the build task.
+func (s *handlersSuite) createBuildChange(c *C, args *buildteststate.BuildArgs) *state.Task {
 	s.st.Lock()
 	defer s.st.Unlock()
 
-	ts, err := buildteststate.BuildTest(s.st, args)
+	ts, err := buildteststate.Build(s.st, args)
 	c.Assert(err, IsNil)
-	buildTask, err = ts.Edge(buildteststate.ExportedBuildEdge)
-	c.Assert(err, IsNil)
-	runTask, err = ts.Edge(buildteststate.ExportedRunEdge)
-	c.Assert(err, IsNil)
+	buildTask := ts.Tasks()[0]
 
-	chg := s.st.NewChange("build-test", "Build source and run tests")
+	chg := s.st.NewChange("build", "Build source with snapcraft")
 	chg.AddAll(ts)
-	return buildTask, runTask
+	return buildTask
+}
+
+// createTestChange is a helper that creates a test change with a single
+// test task, and returns the test task.
+func (s *handlersSuite) createTestChange(c *C, args *buildteststate.TestArgs) *state.Task {
+	s.st.Lock()
+	defer s.st.Unlock()
+
+	ts, err := buildteststate.Test(s.st, args)
+	c.Assert(err, IsNil)
+	testTask := ts.Tasks()[0]
+
+	chg := s.st.NewChange("test", "Run spread tests")
+	chg.AddAll(ts)
+	return testTask
 }
 
 func (s *handlersSuite) TestDoBuildNoSetup(c *C) {
 	s.st.Lock()
 	task := s.st.NewTask(buildteststate.BuildTaskKind, "Build source with snapcraft")
-	chg := s.st.NewChange("build-test", "Build source and run tests")
+	chg := s.st.NewChange("build", "Build source with snapcraft")
 	chg.AddTask(task)
 	s.st.Unlock()
 
@@ -88,7 +100,7 @@ func (s *handlersSuite) TestDoBuildSuccess(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	buildTask, _ := s.createBuildTestChange(c, &buildteststate.BuildTestArgs{
+	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
 		SourceTarball: tarballPath,
 	})
 
@@ -122,7 +134,7 @@ func (s *handlersSuite) TestDoBuildFailure(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	buildTask, _ := s.createBuildTestChange(c, &buildteststate.BuildTestArgs{
+	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
 		SourceTarball: tarballPath,
 	})
 
@@ -154,7 +166,7 @@ func (s *handlersSuite) TestDoBuildTimeout(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	buildTask, _ := s.createBuildTestChange(c, &buildteststate.BuildTestArgs{
+	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
 		SourceTarball: tarballPath,
 		Timeout:       5 * time.Minute,
 	})
@@ -163,7 +175,7 @@ func (s *handlersSuite) TestDoBuildTimeout(c *C) {
 	c.Check(err, ErrorMatches, "cannot run snapcraft: snapcraft timed out.*")
 }
 
-func (s *handlersSuite) TestDoRunSuccess(c *C) {
+func (s *handlersSuite) TestDoTestSuccess(c *C) {
 	restore := buildteststate.FakeRunCommand(func(name, dir string, timeout time.Duration, tomb *tomb.Tomb) (int, string, string, error) {
 		if name == "snapcraft" {
 			return 0, "build output", "build stderr", nil
@@ -176,27 +188,17 @@ func (s *handlersSuite) TestDoRunSuccess(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	buildTask, runTask := s.createBuildTestChange(c, &buildteststate.BuildTestArgs{
+	testTask := s.createTestChange(c, &buildteststate.TestArgs{
 		SourceTarball: tarballPath,
 	})
 
-	// Run the build task first.
-	err := s.mgr.RunHandlerForTest(buildTask)
-	c.Assert(err, IsNil)
-
-	// Mark build task as done so run task can proceed.
-	s.st.Lock()
-	buildTask.SetStatus(state.DoneStatus)
-	s.st.Unlock()
-
-	// Run the run task.
-	err = s.mgr.RunHandlerForTest(runTask)
+	err := s.mgr.RunHandlerForTest(testTask)
 	c.Check(err, IsNil)
 
-	// Verify api-data was set for the run task.
+	// Verify api-data was set for the test task.
 	s.st.Lock()
 	var apiData map[string]any
-	err = runTask.Get("api-data", &apiData)
+	err = testTask.Get("api-data", &apiData)
 	c.Assert(err, IsNil)
 	c.Check(apiData["stdout"], Equals, "test output")
 	c.Check(apiData["stderr"], Equals, "test stderr")
@@ -204,7 +206,7 @@ func (s *handlersSuite) TestDoRunSuccess(c *C) {
 	s.st.Unlock()
 }
 
-func (s *handlersSuite) TestDoRunFailure(c *C) {
+func (s *handlersSuite) TestDoTestFailure(c *C) {
 	restore := buildteststate.FakeRunCommand(func(name, dir string, timeout time.Duration, tomb *tomb.Tomb) (int, string, string, error) {
 		if name == "snapcraft" {
 			return 0, "build output", "build stderr", nil
@@ -216,26 +218,18 @@ func (s *handlersSuite) TestDoRunFailure(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	buildTask, runTask := s.createBuildTestChange(c, &buildteststate.BuildTestArgs{
+	testTask := s.createTestChange(c, &buildteststate.TestArgs{
 		SourceTarball: tarballPath,
 	})
 
-	// Run the build task first.
-	err := s.mgr.RunHandlerForTest(buildTask)
-	c.Assert(err, IsNil)
-
-	s.st.Lock()
-	buildTask.SetStatus(state.DoneStatus)
-	s.st.Unlock()
-
-	// Run the run task — non-zero exit code does NOT return an error.
-	err = s.mgr.RunHandlerForTest(runTask)
+	// Run the test task — non-zero exit code does NOT return an error.
+	err := s.mgr.RunHandlerForTest(testTask)
 	c.Check(err, IsNil)
 
 	// Verify api-data was set.
 	s.st.Lock()
 	var apiData map[string]any
-	err = runTask.Get("api-data", &apiData)
+	err = testTask.Get("api-data", &apiData)
 	c.Assert(err, IsNil)
 	c.Check(apiData["stdout"], Equals, "test output")
 	c.Check(apiData["stderr"], Equals, "test stderr")
@@ -263,7 +257,7 @@ func (s *handlersSuite) TestDoBuildRetrySuccess(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	buildTask, _ := s.createBuildTestChange(c, &buildteststate.BuildTestArgs{
+	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
 		SourceTarball: tarballPath,
 	})
 
@@ -304,7 +298,7 @@ func (s *handlersSuite) TestDoBuildRetryExhausted(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	buildTask, _ := s.createBuildTestChange(c, &buildteststate.BuildTestArgs{
+	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
 		SourceTarball: tarballPath,
 	})
 
@@ -344,7 +338,7 @@ func (s *handlersSuite) TestDoBuildCleanCommandFailure(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	buildTask, _ := s.createBuildTestChange(c, &buildteststate.BuildTestArgs{
+	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
 		SourceTarball: tarballPath,
 	})
 
@@ -372,7 +366,7 @@ func (s *handlersSuite) TestDoBuildNoRetryOnRunCommandError(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	buildTask, _ := s.createBuildTestChange(c, &buildteststate.BuildTestArgs{
+	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
 		SourceTarball: tarballPath,
 	})
 
@@ -386,10 +380,8 @@ func (s *handlersSuite) TestMaxBuildRetries(c *C) {
 
 func (s *handlersSuite) TestInteractiveWebsocketIDs(c *C) {
 	// Verify the interactive websocket ID constants.
-	c.Check(buildteststate.WsBuildStdioExport, Equals, "build-stdio")
-	c.Check(buildteststate.WsBuildControlExport, Equals, "build-control")
-	c.Check(buildteststate.WsRunStdioExport, Equals, "run-stdio")
-	c.Check(buildteststate.WsRunControlExport, Equals, "run-control")
+	c.Check(buildteststate.WsStdioExport, Equals, "stdio")
+	c.Check(buildteststate.WsControlExport, Equals, "control")
 }
 
 func (s *handlersSuite) TestDoBuildInteractiveUsesStdioWebsockets(c *C) {
@@ -406,7 +398,7 @@ func (s *handlersSuite) TestDoBuildInteractiveUsesStdioWebsockets(c *C) {
 	// Note: We can't actually run the handler in interactive mode
 	// without websocket connections, so we just verify the setup
 	// is created correctly with the interactive/terminal flags.
-	buildTask, _ := s.createBuildTestChange(c, &buildteststate.BuildTestArgs{
+	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
 		SourceTarball: tarballPath,
 		Interactive:   true,
 		Terminal:      true,
@@ -414,16 +406,16 @@ func (s *handlersSuite) TestDoBuildInteractiveUsesStdioWebsockets(c *C) {
 
 	// Verify the setup has interactive and terminal flags.
 	s.st.Lock()
-	setupObj := s.st.Cached(buildteststate.NewBuildTestSetupKey(buildTask.ID()))
+	setupObj := s.st.Cached(buildteststate.NewBuildSetupKey(buildTask.ID()))
 	c.Assert(setupObj, NotNil)
-	setup, ok := setupObj.(*buildteststate.BuildTestSetupForTest)
+	setup, ok := setupObj.(*buildteststate.BuildSetupForTest)
 	c.Assert(ok, Equals, true)
 	c.Check(setup.Interactive, Equals, true)
 	c.Check(setup.Terminal, Equals, true)
 	s.st.Unlock()
 }
 
-func (s *handlersSuite) TestDoRunInteractiveUsesStdioWebsockets(c *C) {
+func (s *handlersSuite) TestDoTestInteractiveUsesStdioWebsockets(c *C) {
 	restore := buildteststate.FakeRunCommand(func(name, dir string, timeout time.Duration, tomb *tomb.Tomb) (int, string, string, error) {
 		if name == "snapcraft" {
 			return 0, "build output", "build stderr", nil
@@ -437,7 +429,7 @@ func (s *handlersSuite) TestDoRunInteractiveUsesStdioWebsockets(c *C) {
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
 	// Create a build-test with interactive mode enabled but no terminal.
-	buildTask, _ := s.createBuildTestChange(c, &buildteststate.BuildTestArgs{
+	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
 		SourceTarball: tarballPath,
 		Interactive:   true,
 		Terminal:      false,
@@ -445,9 +437,9 @@ func (s *handlersSuite) TestDoRunInteractiveUsesStdioWebsockets(c *C) {
 
 	// Verify the setup has interactive=true and terminal=false.
 	s.st.Lock()
-	setupObj := s.st.Cached(buildteststate.NewBuildTestSetupKey(buildTask.ID()))
+	setupObj := s.st.Cached(buildteststate.NewBuildSetupKey(buildTask.ID()))
 	c.Assert(setupObj, NotNil)
-	setup, ok := setupObj.(*buildteststate.BuildTestSetupForTest)
+	setup, ok := setupObj.(*buildteststate.BuildSetupForTest)
 	c.Assert(ok, Equals, true)
 	c.Check(setup.Interactive, Equals, true)
 	c.Check(setup.Terminal, Equals, false)

@@ -16,22 +16,26 @@ package daemon
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/holmanb/devserver/internals/logger"
 	"github.com/holmanb/devserver/internals/overlord/buildteststate"
+	"github.com/holmanb/devserver/internals/overlord/state"
 )
 
 // minBoundaryLength is the minimum length of a multipart boundary, per
 // RFC 2046.
 const minBoundaryLength = 32
 
-type buildTestMetadata struct {
+// jobMetadata is the JSON metadata part of a build or test request.
+type jobMetadata struct {
 	SourcePath  string `json:"source-path,omitempty"`
 	Timeout     string `json:"timeout,omitempty"`
 	Interactive bool   `json:"interactive,omitempty"`
@@ -40,48 +44,52 @@ type buildTestMetadata struct {
 	Height      int    `json:"height,omitempty"`
 }
 
-func v1PostBuildTest(c *Command, req *http.Request, user *UserState) Response {
+// testRefMetadata is the JSON body of a test request that references an
+// existing build instead of uploading source.
+type testRefMetadata struct {
+	Build string `json:"build"`
+}
+
+// readMultipartJobRequest parses a multipart/form-data request carrying a
+// "request" JSON part and a "source" tarball part. It returns the decoded
+// metadata and the path of the saved tarball; the caller owns the tarball
+// file and must remove it on error paths.
+func readMultipartJobRequest(c *Command, req *http.Request, user *UserState, jobName string) (metadata jobMetadata, tarballPath string, rsp Response) {
 	contentType := req.Header.Get("Content-Type")
 	mediaType, params, err := mime.ParseMediaType(contentType)
 	if err != nil {
-		return BadRequest("invalid Content-Type %q: %v", contentType, err)
+		return metadata, "", BadRequest("invalid Content-Type %q: %v", contentType, err)
 	}
 	if mediaType != "multipart/form-data" {
-		return BadRequest("must use multipart/form-data content type, got %q", mediaType)
+		return metadata, "", BadRequest("must use multipart/form-data content type, got %q", mediaType)
 	}
 
 	boundary := params["boundary"]
 	if len(boundary) < minBoundaryLength {
-		return BadRequest("invalid boundary %q", boundary)
+		return metadata, "", BadRequest("invalid boundary %q", boundary)
 	}
 
 	// Read the metadata part.
 	mr := multipart.NewReader(req.Body, boundary)
 	part, err := mr.NextPart()
 	if err != nil {
-		return BadRequest("cannot read request metadata: %v", err)
+		return metadata, "", BadRequest("cannot read request metadata: %v", err)
 	}
 	if part.FormName() != "request" {
-		return BadRequest(`metadata field name must be "request", got %q`, part.FormName())
+		return metadata, "", BadRequest(`metadata field name must be "request", got %q`, part.FormName())
 	}
 
-	var metadata buildTestMetadata
 	if err := json.NewDecoder(part).Decode(&metadata); err != nil {
-		return BadRequest("cannot decode request metadata: %v", err)
-	}
-
-	timeout, err := parseOptionalDuration(metadata.Timeout)
-	if err != nil {
-		return BadRequest("invalid timeout: %v", err)
+		return metadata, "", BadRequest("cannot decode request metadata: %v", err)
 	}
 
 	// Read the source tarball part.
 	part, err = mr.NextPart()
 	if err != nil {
-		return BadRequest("cannot read source tarball: %v", err)
+		return metadata, "", BadRequest("cannot read source tarball: %v", err)
 	}
 	if part.FormName() != "source" {
-		return BadRequest(`field name must be "source", got %q`, part.FormName())
+		return metadata, "", BadRequest(`field name must be "source", got %q`, part.FormName())
 	}
 
 	// Save the tarball to a temporary file.
@@ -89,30 +97,45 @@ func v1PostBuildTest(c *Command, req *http.Request, user *UserState) Response {
 	tempDir := filepath.Join(buildTestDir, "build-test")
 	err = os.MkdirAll(tempDir, 0o755)
 	if err != nil {
-		return ServerError("cannot create temp directory: %v", err)
+		return metadata, "", ServerError("cannot create temp directory: %v", err)
 	}
 
 	tarballFile, err := os.CreateTemp(tempDir, "source-*.tar.gz")
 	if err != nil {
-		return ServerError("cannot create temp file: %v", err)
+		return metadata, "", ServerError("cannot create temp file: %v", err)
 	}
-	tarballPath := tarballFile.Name()
+	tarballPath = tarballFile.Name()
 
 	_, err = io.Copy(tarballFile, part)
 	tarballFile.Close()
 	if err != nil {
 		os.Remove(tarballPath)
-		return ServerError("cannot save source tarball: %v", err)
+		return metadata, "", ServerError("cannot save source tarball: %v", err)
 	}
 
-	logger.SecurityWarn(logger.SecurityAuthzAdmin, userString(user)+",build-test", "Build-test request received")
+	logger.SecurityWarn(logger.SecurityAuthzAdmin, userString(user)+","+jobName, jobName+" request received")
 
-	// Create the build-test tasks.
+	return metadata, tarballPath, nil
+}
+
+func v1PostBuild(c *Command, req *http.Request, user *UserState) Response {
+	metadata, tarballPath, rsp := readMultipartJobRequest(c, req, user, "build")
+	if rsp != nil {
+		return rsp
+	}
+
+	timeout, err := parseOptionalDuration(metadata.Timeout)
+	if err != nil {
+		os.Remove(tarballPath)
+		return BadRequest("invalid timeout: %v", err)
+	}
+
+	// Create the build task.
 	st := c.d.overlord.State()
 	st.Lock()
 	defer st.Unlock()
 
-	args := &buildteststate.BuildTestArgs{
+	args := &buildteststate.BuildArgs{
 		SourceTarball: tarballPath,
 		Timeout:       timeout,
 		Interactive:   metadata.Interactive,
@@ -121,16 +144,159 @@ func v1PostBuildTest(c *Command, req *http.Request, user *UserState) Response {
 		Height:        metadata.Height,
 	}
 
-	ts, err := buildteststate.BuildTest(st, args)
+	ts, err := buildteststate.Build(st, args)
 	if err != nil {
 		os.Remove(tarballPath)
-		return ServerError("cannot create build-test tasks: %v", err)
+		return ServerError("cannot create build tasks: %v", err)
 	}
 
-	change := st.NewChange("build-test", "Build source and run tests")
+	change := st.NewChange("build", "Build source with snapcraft")
 	change.AddAll(ts)
 
 	stateEnsureBefore(st, 0) // start it right away
 
 	return AsyncResponse(nil, change.ID())
+}
+
+func v1PostTest(c *Command, req *http.Request, user *UserState) Response {
+	contentType := req.Header.Get("Content-Type")
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		return BadRequest("invalid Content-Type %q: %v", contentType, err)
+	}
+
+	st := c.d.overlord.State()
+
+	switch mediaType {
+	case "application/json":
+		// Test against an existing build's workspace.
+		var ref testRefMetadata
+		if err := json.NewDecoder(req.Body).Decode(&ref); err != nil {
+			return BadRequest("cannot decode request body: %v", err)
+		}
+		if ref.Build == "" {
+			return BadRequest(`must specify "build" in request body`)
+		}
+
+		st.Lock()
+		defer st.Unlock()
+
+		buildChange := st.Change(ref.Build)
+		if buildChange == nil {
+			return NotFound("cannot find build %q", ref.Build)
+		}
+		if buildChange.Kind() != "build" {
+			return BadRequest("change %q is not a build", ref.Build)
+		}
+		if buildChange.Status() != state.DoneStatus {
+			return Conflict("build %q is not done (status: %s)", ref.Build, buildChange.Status())
+		}
+
+		args := &buildteststate.TestArgs{BuildID: ref.Build}
+		return createTestChange(st, args)
+
+	case "multipart/form-data":
+		// Test against an uploaded source tree.
+		metadata, tarballPath, rsp := readMultipartJobRequest(c, req, user, "test")
+		if rsp != nil {
+			return rsp
+		}
+
+		timeout, err := parseOptionalDuration(metadata.Timeout)
+		if err != nil {
+			os.Remove(tarballPath)
+			return BadRequest("invalid timeout: %v", err)
+		}
+
+		st.Lock()
+		defer st.Unlock()
+
+		args := &buildteststate.TestArgs{
+			SourceTarball: tarballPath,
+			Timeout:       timeout,
+			Interactive:   metadata.Interactive,
+			Terminal:      metadata.Terminal,
+			Width:         metadata.Width,
+			Height:        metadata.Height,
+		}
+		return createTestChange(st, args)
+
+	default:
+		return BadRequest("must use multipart/form-data or application/json content type, got %q", mediaType)
+	}
+}
+
+// createTestChange creates the test task and change, and returns the
+// async response. The state must be locked by the caller.
+func createTestChange(st *state.State, args *buildteststate.TestArgs) Response {
+	ts, err := buildteststate.Test(st, args)
+	if err != nil {
+		if args.SourceTarball != "" {
+			os.Remove(args.SourceTarball)
+		}
+		return ServerError("cannot create test tasks: %v", err)
+	}
+
+	change := st.NewChange("test", "Run spread tests")
+	change.AddAll(ts)
+
+	stateEnsureBefore(st, 0) // start it right away
+
+	return AsyncResponse(nil, change.ID())
+}
+
+// v1GetBuildSnap serves the snap artifact produced by a completed build.
+func v1GetBuildSnap(c *Command, r *http.Request, _ *UserState) Response {
+	vars := muxVars(r)
+	buildID := vars["id"]
+
+	st := c.d.overlord.State()
+	st.Lock()
+	defer st.Unlock()
+
+	change := st.Change(buildID)
+	if change == nil {
+		return NotFound("cannot find build %q", buildID)
+	}
+	if change.Kind() != "build" {
+		return BadRequest("change %q is not a build", buildID)
+	}
+
+	// Find the build task and its snap artifact.
+	var snapPath string
+	for _, task := range change.Tasks() {
+		if task.Kind() != buildteststate.BuildTaskKind {
+			continue
+		}
+		var data map[string]any
+		if task.Get("api-data", &data) != nil {
+			continue
+		}
+		if p, ok := data["snap-path"].(string); ok {
+			snapPath = p
+		}
+	}
+	if snapPath == "" {
+		return NotFound("build %q has no snap artifact", buildID)
+	}
+
+	f, err := os.Open(snapPath)
+	if err != nil {
+		return NotFound("cannot open snap artifact for build %q: %v", buildID, err)
+	}
+
+	return snapFileResponse{f: f, name: filepath.Base(snapPath)}
+}
+
+// snapFileResponse serves a snap artifact file, supporting range requests
+// via http.ServeContent. The file is closed after serving.
+type snapFileResponse struct {
+	f    *os.File
+	name string
+}
+
+func (fr snapFileResponse) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	defer fr.f.Close()
+	w.Header().Add("Content-Disposition", fmt.Sprintf("attachment; filename=%s", fr.name))
+	http.ServeContent(w, r, fr.name, time.Now(), fr.f)
 }

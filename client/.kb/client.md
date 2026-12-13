@@ -6,6 +6,15 @@ interactive mode. Read before changing `BuildTest` or websocket handling.
 IMPORTANT: Read the `.kb/agents.md` file.
 
 
+# Laws
+
+## §1 - Websocket lifetime
+
+A task's websockets are registered when the task starts running and
+unregistered when it finishes. Clients must poll the change until the task
+has started before connecting.
+
+
 # Concepts
 
 ## Surface
@@ -27,12 +36,10 @@ IMPORTANT: Read the `.kb/agents.md` file.
 
 ## Streaming ordering constraint
 
-A task's websocket execution is registered only when the task starts
-running, and `build-test-run` starts only after `build-test-build` finishes.
-The client therefore polls the change until tasks appear, connects the
-build websockets, polls until the build task is `Done` (or the change is
-ready), and only then connects the run websockets. Changing this ordering
-breaks streaming.
+Per §1, executions register at task start. Since the test task starts only
+after the build task finishes, the client connects the build websockets
+first, polls until the build task is `Done` (or the change is ready), and
+only then connects the test websockets.
 
 ## Interactive mode
 
