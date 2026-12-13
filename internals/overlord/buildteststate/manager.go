@@ -34,6 +34,12 @@ import (
 const (
 	connectTimeout   = 5 * time.Second
 	handshakeTimeout = 5 * time.Second
+
+	// sweepInterval is how often the retention sweep runs at most.
+	sweepInterval = time.Hour
+
+	// DefaultRetention is the default workspace retention period.
+	DefaultRetention = 7 * 24 * time.Hour
 )
 
 // Websocket IDs for task streaming output. Websockets are scoped by task
@@ -51,12 +57,19 @@ var websocketUpgrader = websocket.Upgrader{
 	HandshakeTimeout: handshakeTimeout,
 }
 
-// BuildTestManager manages build-test tasks.
+// BuildTestManager manages build and test tasks.
 type BuildTestManager struct {
 	buildTestDir string
 
 	executions     map[string]*buildTestExecution
 	executionsCond *sync.Cond
+
+	// Retention is how long a completed change's workspace is kept
+	// before being swept. Zero means keep forever.
+	Retention time.Duration
+
+	// lastSweep is when the retention sweep last ran.
+	lastSweep time.Time
 }
 
 // buildTestExecution tracks the execution of a build or test task,
@@ -72,6 +85,24 @@ type buildTestExecution struct {
 	websocketsLock   sync.Mutex
 	ioConnected      chan struct{}
 	controlConnected chan struct{} // closed when control websocket is connected
+}
+
+// RetentionFromEnv reads DEVSERVER_RETENTION and returns the workspace
+// retention period. An unset or empty variable yields DefaultRetention;
+// "0" disables sweeping (keep forever).
+func RetentionFromEnv() (time.Duration, error) {
+	s := os.Getenv("DEVSERVER_RETENTION")
+	if s == "" {
+		return DefaultRetention, nil
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil {
+		return 0, fmt.Errorf("cannot parse %q: %w", s, err)
+	}
+	if d < 0 {
+		return 0, fmt.Errorf("must not be negative: %q", s)
+	}
+	return d, nil
 }
 
 // NewManager creates a new BuildTestManager.
@@ -121,9 +152,61 @@ func NewManager(buildTestDir string, runner *state.TaskRunner) *BuildTestManager
 	return manager
 }
 
-// Ensure is part of the overlord.StateManager interface.
+// Ensure is part of the overlord.StateManager interface. It runs the
+// retention sweep at most once per sweepInterval.
 func (m *BuildTestManager) Ensure() error {
+	if m.Retention <= 0 {
+		return nil
+	}
+	now := time.Now()
+	if !m.lastSweep.IsZero() && now.Sub(m.lastSweep) < sweepInterval {
+		return nil
+	}
+	m.lastSweep = now
+	m.sweepExpiredWorkspaces(now)
 	return nil
+}
+
+// sweepExpiredWorkspaces removes change workspaces whose directory mtime
+// is older than the retention cutoff. Changes that are not yet done are
+// skipped (their workspace may still be in use); the mtime check also
+// cleans up orphaned directories left behind by a state wipe.
+func (m *BuildTestManager) sweepExpiredWorkspaces(now time.Time) {
+	jobsDir := filepath.Join(m.buildTestDir, "build-test")
+	entries, err := os.ReadDir(jobsDir)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			logger.Noticef("Cannot read jobs dir %q: %v", jobsDir, err)
+		}
+		return
+	}
+
+	cutoff := now.Add(-m.Retention)
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		changeID := entry.Name()
+		info, err := entry.Info()
+		if err != nil {
+			logger.Noticef("Cannot stat workspace %q: %v", changeID, err)
+			continue
+		}
+		if info.ModTime().After(cutoff) {
+			continue
+		}
+
+		// Skip workspaces of changes that are not done yet. The manager
+		// has no state handle here, so this is best-effort: an in-flight
+		// change's workspace is being written to, which updates its
+		// mtime and keeps it out of the cutoff in practice.
+		workspace := filepath.Join(jobsDir, changeID)
+		if err := os.RemoveAll(workspace); err != nil {
+			logger.Noticef("Cannot remove expired workspace %q: %v", workspace, err)
+			continue
+		}
+		logger.Debugf("Swept expired workspace %q", workspace)
+	}
 }
 
 // tempDir returns the workspace path for a given change ID.

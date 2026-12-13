@@ -37,6 +37,148 @@ func (s *managerSuite) TestNewManager(c *C) {
 	_ = buildteststate.NewManager(buildTestDir, runner)
 }
 
+func (s *managerSuite) TestRetentionFromEnv(c *C) {
+	restore := func() {}
+	if old, ok := os.LookupEnv("DEVSERVER_RETENTION"); ok {
+		restore = func() { os.Setenv("DEVSERVER_RETENTION", old) }
+	} else {
+		restore = func() { os.Unsetenv("DEVSERVER_RETENTION") }
+	}
+	defer restore()
+
+	// Unset yields the default.
+	os.Unsetenv("DEVSERVER_RETENTION")
+	d, err := buildteststate.RetentionFromEnv()
+	c.Assert(err, IsNil)
+	c.Check(d, Equals, buildteststate.DefaultRetention)
+
+	// A valid duration parses.
+	os.Setenv("DEVSERVER_RETENTION", "48h")
+	d, err = buildteststate.RetentionFromEnv()
+	c.Assert(err, IsNil)
+	c.Check(d, Equals, 48*time.Hour)
+
+	// Zero disables sweeping.
+	os.Setenv("DEVSERVER_RETENTION", "0")
+	d, err = buildteststate.RetentionFromEnv()
+	c.Assert(err, IsNil)
+	c.Check(d, Equals, time.Duration(0))
+
+	// Invalid values error.
+	os.Setenv("DEVSERVER_RETENTION", "not-a-duration")
+	_, err = buildteststate.RetentionFromEnv()
+	c.Check(err, NotNil)
+
+	os.Setenv("DEVSERVER_RETENTION", "-1h")
+	_, err = buildteststate.RetentionFromEnv()
+	c.Check(err, NotNil)
+}
+
+func (s *managerSuite) TestSweepExpiredWorkspaces(c *C) {
+	st := state.New(nil)
+	runner := state.NewTaskRunner(st)
+	buildTestDir := c.MkDir()
+	mgr := buildteststate.NewManager(buildTestDir, runner)
+	mgr.Retention = time.Hour
+
+	jobsDir := filepath.Join(buildTestDir, "build-test")
+	err := os.MkdirAll(jobsDir, 0o755)
+	c.Assert(err, IsNil)
+
+	// An expired workspace (mtime older than the cutoff).
+	expired := filepath.Join(jobsDir, "1")
+	err = os.MkdirAll(expired, 0o755)
+	c.Assert(err, IsNil)
+	old := time.Now().Add(-2 * time.Hour)
+	err = os.Chtimes(expired, old, old)
+	c.Assert(err, IsNil)
+
+	// A fresh workspace (kept).
+	fresh := filepath.Join(jobsDir, "2")
+	err = os.MkdirAll(fresh, 0o755)
+	c.Assert(err, IsNil)
+
+	// A stale file (not a directory; kept).
+	staleFile := filepath.Join(jobsDir, "3.txt")
+	err = os.WriteFile(staleFile, []byte("x"), 0o644)
+	c.Assert(err, IsNil)
+
+	err = mgr.Ensure()
+	c.Assert(err, IsNil)
+
+	// The expired workspace is gone; the rest remain.
+	_, err = os.Stat(expired)
+	c.Check(os.IsNotExist(err), Equals, true)
+	_, err = os.Stat(fresh)
+	c.Check(err, IsNil)
+	_, err = os.Stat(staleFile)
+	c.Check(err, IsNil)
+}
+
+func (s *managerSuite) TestSweepDisabled(c *C) {
+	st := state.New(nil)
+	runner := state.NewTaskRunner(st)
+	buildTestDir := c.MkDir()
+	mgr := buildteststate.NewManager(buildTestDir, runner)
+	mgr.Retention = 0 // keep forever
+
+	jobsDir := filepath.Join(buildTestDir, "build-test")
+	err := os.MkdirAll(jobsDir, 0o755)
+	c.Assert(err, IsNil)
+
+	expired := filepath.Join(jobsDir, "1")
+	err = os.MkdirAll(expired, 0o755)
+	c.Assert(err, IsNil)
+	old := time.Now().Add(-365 * 24 * time.Hour)
+	err = os.Chtimes(expired, old, old)
+	c.Assert(err, IsNil)
+
+	err = mgr.Ensure()
+	c.Assert(err, IsNil)
+
+	// Retention disabled: nothing is swept.
+	_, err = os.Stat(expired)
+	c.Check(err, IsNil)
+}
+
+func (s *managerSuite) TestSweepRateLimited(c *C) {
+	st := state.New(nil)
+	runner := state.NewTaskRunner(st)
+	buildTestDir := c.MkDir()
+	mgr := buildteststate.NewManager(buildTestDir, runner)
+	mgr.Retention = time.Hour
+
+	jobsDir := filepath.Join(buildTestDir, "build-test")
+	err := os.MkdirAll(jobsDir, 0o755)
+	c.Assert(err, IsNil)
+
+	// An expired workspace.
+	expired := filepath.Join(jobsDir, "1")
+	err = os.MkdirAll(expired, 0o755)
+	c.Assert(err, IsNil)
+	old := time.Now().Add(-2 * time.Hour)
+	err = os.Chtimes(expired, old, old)
+	c.Assert(err, IsNil)
+
+	// First Ensure sweeps it.
+	err = mgr.Ensure()
+	c.Assert(err, IsNil)
+	_, err = os.Stat(expired)
+	c.Check(os.IsNotExist(err), Equals, true)
+
+	// Recreate it; the second Ensure within the sweep interval is a
+	// no-op (rate-limited), so it survives.
+	err = os.MkdirAll(expired, 0o755)
+	c.Assert(err, IsNil)
+	err = os.Chtimes(expired, old, old)
+	c.Assert(err, IsNil)
+
+	err = mgr.Ensure()
+	c.Assert(err, IsNil)
+	_, err = os.Stat(expired)
+	c.Check(err, IsNil)
+}
+
 func (s *managerSuite) TestBuildValidation(c *C) {
 	st := state.New(nil)
 	runner := state.NewTaskRunner(st)

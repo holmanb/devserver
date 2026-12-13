@@ -29,6 +29,7 @@ import (
 	"gopkg.in/tomb.v2"
 
 	"github.com/holmanb/devserver/cmd"
+	"github.com/holmanb/devserver/internals/logger"
 	"github.com/holmanb/devserver/internals/osutil"
 	"github.com/holmanb/devserver/internals/overlord/buildteststate"
 	"github.com/holmanb/devserver/internals/overlord/patch"
@@ -176,6 +177,11 @@ func New(opts *Options) (*Overlord, error) {
 	o.stateEng.AddManager(restartMgr)
 
 	o.buildTestMgr = buildteststate.NewManager(o.buildTestDir, o.runner)
+	if retention, err := buildteststate.RetentionFromEnv(); err != nil {
+		logger.Noticef("Ignoring invalid DEVSERVER_RETENTION: %v", err)
+	} else {
+		o.buildTestMgr.Retention = retention
+	}
 	o.stateEng.AddManager(o.buildTestMgr)
 
 	if o.extension != nil {
