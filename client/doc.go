@@ -17,5 +17,5 @@
 //
 // To use the API, first create a client using [New], and then call the
 // methods on the returned [Client] to interact with the API, such as
-// [Client.BuildTest] or [Client.Changes].
+// [Client.Build] or [Client.Test].
 package client

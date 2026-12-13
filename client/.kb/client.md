@@ -14,8 +14,9 @@ IMPORTANT: Read the `.kb/agents.md` file.
 - `New(&Config{...})`; empty `BaseURL` means unix-socket transport
   (`Socket` path), otherwise HTTP(S) to `BaseURL`.
 - Methods: `Build`, `BuildWithChangeID`, `BuildInteractive`, `Test`,
-  `TestInteractive`, `BuildTest` (chains build+test), `DownloadSnap`,
-  `Changes`, `Change`, `WaitChange`, `Abort`, `Health`, `SysInfo`.
+  `TestInteractive`, `DownloadSnap`, `Changes`, `Change`, `WaitChange`,
+  `Abort`, `Health`, `SysInfo`. There is no chained `BuildTest` method;
+  composition is a client-side pattern (the CLI chains the calls).
 
 ## Build and test requests
 
@@ -25,9 +26,9 @@ IMPORTANT: Read the `.kb/agents.md` file.
   multipart boundaries shorter than 32 chars (RFC 2046).
 - `Test` with `BuildID` sends JSON `{"build": "<id>"}` instead — no
   upload. Exactly one of `SourcePath`/`BuildID` must be set.
-- `BuildTest` chains the primitives: `BuildWithChangeID`, then (if the
-  build succeeded) `Test` with `BuildID`. The build's output is the
-  test's input.
+- The CLI's `test --build` chains `BuildWithChangeID` then `Test` with
+  the fresh build's ID; `test --build-id <id>` references an existing
+  build. The build's output is the test's input.
 - With `Stdout`/`Stderr` writers set, output streams live over task
   websockets; otherwise results are read from task `api-data` after
   `WaitChange`. The wait timeout is the request timeout plus a 30s buffer.
@@ -48,5 +49,5 @@ constraint is gone).
   `SendSignal`, `SendResize` (JSON commands on the `control` websocket),
   and `Wait`.
 - Each phase is its own session: stdin feeds the stdio websocket of the
-  active task. The CLI's `build-test --debug` sequences two sessions
+  active task. The CLI's `test --build --debug` sequences two sessions
   (build, then test against the build).

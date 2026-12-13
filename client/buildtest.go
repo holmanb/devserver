@@ -122,48 +122,6 @@ type TestOptions struct {
 	Height int
 }
 
-// BuildTestOptions holds the options for a combined build-then-test
-// request. The build's output (its workspace) is the test's input.
-type BuildTestOptions struct {
-	// SourcePath is the local path to the source directory to be built
-	// and tested. The directory will be tar'd and uploaded to the server.
-	SourcePath string
-
-	// Timeout is the optional overall timeout for the operation.
-	Timeout time.Duration
-
-	// Stdout is an optional writer for streaming build/test stdout output.
-	// If set, output is streamed in real-time via websockets. If nil, output
-	// is captured and returned in the result.
-	Stdout io.Writer
-
-	// Stderr is an optional writer for streaming build/test stderr output.
-	// If set, output is streamed in real-time via websockets. If nil, output
-	// is captured and returned in the result.
-	Stderr io.Writer
-
-	// Stdin is an optional reader for sending input to the build/test
-	// processes. Only used when Interactive is true.
-	Stdin io.Reader
-
-	// Interactive enables interactive mode, allowing stdin to be forwarded
-	// to the build/test processes via websockets. When true, Terminal should
-	// also be set to true for proper PTY support.
-	Interactive bool
-
-	// Terminal allocates a pseudo-terminal for the build/test processes.
-	// Typically set to true when Interactive is true.
-	Terminal bool
-
-	// Width is the initial terminal width (columns) for the PTY.
-	// Only used when Interactive and Terminal are true.
-	Width int
-
-	// Height is the initial terminal height (rows) for the PTY.
-	// Only used when Interactive and Terminal are true.
-	Height int
-}
-
 // BuildResult holds the result of the build step.
 type BuildResult struct {
 	// ID is the change ID of the build, for chaining tests or downloads.
@@ -181,12 +139,6 @@ type TestResult struct {
 	Stdout   string `json:"stdout" yaml:"stdout"`
 	Stderr   string `json:"stderr" yaml:"stderr"`
 	ExitCode int    `json:"exit-code" yaml:"exit-code"`
-}
-
-// BuildTestResult holds the result of a combined build-then-test request.
-type BuildTestResult struct {
-	Build BuildResult `json:"build" yaml:"build"`
-	Test  *TestResult `json:"test,omitempty" yaml:"test,omitempty"`
 }
 
 // jobMetadataPayload is the JSON metadata part of a build or test request.
@@ -431,47 +383,6 @@ func (client *Client) TestInteractive(opts *TestOptions) (*JobProcess, error) {
 	}
 
 	return client.jobInteractive(resp.ChangeID, "test", opts)
-}
-
-// BuildTest uploads the source code from SourcePath, builds it with
-// snapcraft, and runs spread tests against the build's workspace. It
-// chains the build and test primitives: the build's output is the test's
-// input.
-func (client *Client) BuildTest(opts *BuildTestOptions) (*BuildTestResult, error) {
-	buildOpts := &BuildOptions{
-		SourcePath:  opts.SourcePath,
-		Timeout:     opts.Timeout,
-		Stdout:      opts.Stdout,
-		Stderr:      opts.Stderr,
-		Stdin:       opts.Stdin,
-		Interactive: opts.Interactive,
-		Terminal:    opts.Terminal,
-		Width:       opts.Width,
-		Height:      opts.Height,
-	}
-
-	// Phase 1: build.
-	buildResult, buildChangeID, err := client.BuildWithChangeID(buildOpts)
-	if err != nil {
-		return nil, err
-	}
-	if buildResult.ExitCode != 0 {
-		return &BuildTestResult{Build: *buildResult}, nil
-	}
-
-	// Phase 2: test against the build's workspace.
-	testOpts := &TestOptions{
-		BuildID: buildChangeID,
-		Timeout: opts.Timeout,
-		Stdout:  opts.Stdout,
-		Stderr:  opts.Stderr,
-	}
-	testResult, err := client.Test(testOpts)
-	if err != nil {
-		return nil, err
-	}
-
-	return &BuildTestResult{Build: *buildResult, Test: testResult}, nil
 }
 
 // DownloadSnap fetches the snap artifact produced by the build with the

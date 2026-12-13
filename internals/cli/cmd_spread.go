@@ -27,15 +27,18 @@ import (
 
 const cmdTestSummary = "Run spread tests"
 const cmdTestDescription = `
-The test command runs spread tests, either against an uploaded source
-directory or against the workspace of a completed build (--build).
+The test command runs spread tests, in one of three modes:
 
-If --build is given, the tests run in the build's workspace on the
-server, reusing the snap it produced; no source is uploaded. Otherwise
-the source directory is uploaded and the tests run against it.
+- With a source path (defaulting to the current directory): the source is
+  uploaded and the tests run against it.
+- With --build: the source is uploaded, built with snapcraft, and the
+  tests run in the fresh build's workspace. If the build fails, the tests
+  are skipped and the build's exit code is returned.
+- With --build-id <id>: the tests run in the workspace of an existing
+  completed build on the server; no source is uploaded.
 
 Use --debug to enable interactive mode, which allows you to send input
-to the test process. This allocates a pseudo-terminal and forwards
+to the running process. This allocates a pseudo-terminal and forwards
 signals like Ctrl-C.
 `
 
@@ -45,7 +48,8 @@ type cmdTest struct {
 	Timeout time.Duration `long:"timeout"`
 	Stream  bool          `long:"stream"`
 	Debug   bool          `long:"debug"`
-	Build   string        `long:"build"`
+	Build   bool          `long:"build"`
+	BuildID string        `long:"build-id"`
 
 	Positional struct {
 		SourcePath string `positional-arg-name:"<source-path>"`
@@ -58,10 +62,11 @@ func init() {
 		Summary:     cmdTestSummary,
 		Description: cmdTestDescription,
 		ArgsHelp: map[string]string{
-			"--timeout": "Timeout for the test operation",
-			"--stream":  "Stream test output in real-time",
-			"--debug":   "Enable interactive debug mode (allocate PTY, forward stdin and signals)",
-			"--build":   "Run tests against the workspace of this build (change ID) instead of uploading source",
+			"--timeout":  "Timeout for the test operation (applies to each phase when building)",
+			"--stream":   "Stream test output in real-time",
+			"--debug":    "Enable interactive debug mode (allocate PTY, forward stdin and signals)",
+			"--build":    "Build the source with snapcraft first, then run tests in the build's workspace",
+			"--build-id": "Run tests against the workspace of this build (change ID) instead of uploading source",
 		},
 		New: func(opts *CmdOptions) flags.Commander {
 			return &cmdTest{client: opts.Client}
@@ -73,24 +78,35 @@ func (cmd *cmdTest) Execute(args []string) error {
 	if len(args) > 0 {
 		return ErrExtraArgs
 	}
-	if cmd.Build != "" && cmd.Positional.SourcePath != "" {
-		return fmt.Errorf("cannot specify both a source path and --build")
+	if cmd.Build && cmd.BuildID != "" {
+		return fmt.Errorf("cannot specify both --build and --build-id")
 	}
-	if cmd.Build == "" && cmd.Positional.SourcePath == "" {
-		// Default to the current directory when neither is given.
-		cmd.Positional.SourcePath = defaultSourcePath
+	if cmd.BuildID != "" && cmd.Positional.SourcePath != "" {
+		return fmt.Errorf("cannot specify both a source path and --build-id")
 	}
 
-	opts := &client.TestOptions{
-		SourcePath: cmd.Positional.SourcePath,
-		BuildID:    cmd.Build,
-		Timeout:    cmd.Timeout,
+	// Default the source path to the current directory only when no build
+	// is referenced; with --build-id the source comes from the build's
+	// workspace on the server.
+	sourcePath := cmd.Positional.SourcePath
+	if sourcePath == "" && cmd.BuildID == "" {
+		sourcePath = defaultSourcePath
 	}
 
 	if cmd.Debug {
-		return executeDebugTest(cmd.client, opts)
+		return executeDebugTest(cmd.client, sourcePath, cmd.Build, cmd.BuildID, cmd.Timeout)
 	}
 
+	// --build: upload, build, then test in the fresh build's workspace.
+	if cmd.Build {
+		return executeBuildAndTest(cmd.client, sourcePath, cmd.Timeout, cmd.Stream)
+	}
+
+	opts := &client.TestOptions{
+		SourcePath: sourcePath,
+		BuildID:    cmd.BuildID,
+		Timeout:    cmd.Timeout,
+	}
 	if cmd.Stream {
 		opts.Stdout = Stdout
 		opts.Stderr = Stderr
@@ -108,6 +124,59 @@ func (cmd *cmdTest) Execute(args []string) error {
 	return nil
 }
 
+// executeBuildAndTest chains the build and test primitives: upload and
+// build the source, then run tests in the fresh build's workspace.
+func executeBuildAndTest(cli *client.Client, sourcePath string, timeout time.Duration, stream bool) error {
+	buildOpts := &client.BuildOptions{
+		SourcePath: sourcePath,
+		Timeout:    timeout,
+	}
+	if stream {
+		buildOpts.Stdout = Stdout
+		buildOpts.Stderr = Stderr
+	}
+
+	buildResult, buildChangeID, err := cli.BuildWithChangeID(buildOpts)
+	if err != nil {
+		return err
+	}
+
+	// If the build failed, skip the tests and return the build's exit code.
+	if buildResult.ExitCode != 0 {
+		printBuildResult(buildResult, stream)
+		panic(&exitStatus{buildResult.ExitCode})
+	}
+
+	testOpts := &client.TestOptions{
+		BuildID: buildChangeID,
+		Timeout: timeout,
+	}
+	if stream {
+		testOpts.Stdout = Stdout
+		testOpts.Stderr = Stderr
+	}
+
+	testResult, err := cli.Test(testOpts)
+	if err != nil {
+		return err
+	}
+
+	if stream {
+		// When streaming, output was already printed in real-time.
+		// Just print the exit codes.
+		fmt.Fprintf(Stdout, "BUILD exit code: %d\n", buildResult.ExitCode)
+		fmt.Fprintf(Stdout, "TEST exit code: %d\n", testResult.ExitCode)
+	} else {
+		printBuildResult(buildResult, false)
+		printTestResult(testResult, false)
+	}
+
+	if testResult.ExitCode != 0 {
+		panic(&exitStatus{testResult.ExitCode})
+	}
+	return nil
+}
+
 func printTestResult(result *client.TestResult, streamed bool) {
 	if streamed {
 		return
@@ -118,8 +187,10 @@ func printTestResult(result *client.TestResult, streamed bool) {
 	printOutput("Stderr", result.Stderr)
 }
 
-// executeDebugTest handles the test --debug flag.
-func executeDebugTest(cli *client.Client, opts *client.TestOptions) error {
+// executeDebugTest handles the test --debug flag. In --build mode it
+// sequences an interactive build session and, if the build succeeds, an
+// interactive test session against the build's workspace.
+func executeDebugTest(cli *client.Client, sourcePath string, build bool, buildID string, timeout time.Duration) error {
 	debugOpts := &debugOptions{
 		stdin:       Stdin,
 		stdout:      Stdout,
@@ -132,10 +203,70 @@ func executeDebugTest(cli *client.Client, opts *client.TestOptions) error {
 		defer ptyutil.Restore(unix.Stdin, oldState)
 	}
 
+	if build {
+		// Phase 1: interactive build.
+		buildProcess, err := cli.BuildInteractive(&client.BuildOptions{
+			SourcePath:  sourcePath,
+			Timeout:     timeout,
+			Stdin:       debugOpts.stdin,
+			Stdout:      debugOpts.stdout,
+			Stderr:      debugOpts.stderr,
+			Interactive: true,
+			Terminal:    true,
+			Width:       debugOpts.width,
+			Height:      debugOpts.height,
+		})
+		if err != nil {
+			return err
+		}
+
+		buildResult, err := runDebugProcess(cli, buildProcess, debugOpts)
+		if err != nil {
+			return err
+		}
+
+		if buildResult.Build == nil || buildResult.Build.ExitCode != 0 {
+			if buildResult.Build != nil {
+				printBuildResult(buildResult.Build, false)
+				panic(&exitStatus{buildResult.Build.ExitCode})
+			}
+			return nil
+		}
+
+		// Phase 2: interactive test against the build's workspace.
+		testProcess, err := cli.TestInteractive(&client.TestOptions{
+			BuildID:     buildResult.Build.ID,
+			Timeout:     timeout,
+			Stdin:       debugOpts.stdin,
+			Stdout:      debugOpts.stdout,
+			Stderr:      debugOpts.stderr,
+			Interactive: true,
+			Terminal:    true,
+			Width:       debugOpts.width,
+			Height:      debugOpts.height,
+		})
+		if err != nil {
+			return err
+		}
+
+		testResult, err := runDebugProcess(cli, testProcess, debugOpts)
+		if err != nil {
+			return err
+		}
+
+		if testResult.Test != nil {
+			printTestResult(testResult.Test, false)
+			if testResult.Test.ExitCode != 0 {
+				panic(&exitStatus{testResult.Test.ExitCode})
+			}
+		}
+		return nil
+	}
+
 	process, err := cli.TestInteractive(&client.TestOptions{
-		SourcePath:  opts.SourcePath,
-		BuildID:     opts.BuildID,
-		Timeout:     opts.Timeout,
+		SourcePath:  sourcePath,
+		BuildID:     buildID,
+		Timeout:     timeout,
 		Stdin:       debugOpts.stdin,
 		Stdout:      debugOpts.stdout,
 		Stderr:      debugOpts.stderr,

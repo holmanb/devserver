@@ -18,17 +18,6 @@ last.
 
 # Concepts
 
-## Commands
-
-- Each subcommand lives in `cmd_<name>.go` and registers itself in `init()`
-  via `AddCommand(&CmdInfo{...})`; `Run` assembles the parser.
-- `CmdInfo`: `Name`, `Summary`, `Description`, `ArgsHelp`, `New`, and
-  `PassAfterNonOption`.
-- Personality (`cmd/personality.go`): `ProgramName`, `DisplayName`,
-  `DefaultDir` (`/var/lib/devserver/default`), `StateFile`
-  (`.devserver.state`). Help strings are templates (`{{.ProgramName}}`,
-  `{{.DisplayName}}`, `{{.DefaultDir}}`) expanded by `applyPersonality`.
-
 ## Environment variables
 
 | Variable | Used by | Meaning |

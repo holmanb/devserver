@@ -193,7 +193,7 @@ var HelpCategories = []HelpCategory{{
 }, {
 	Label:       "Build",
 	Description: "build source and run tests",
-	Commands:    []string{"build", "test", "build-test"},
+	Commands:    []string{"build", "test"},
 }}
 
 var (

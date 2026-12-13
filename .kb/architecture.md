@@ -41,8 +41,9 @@ build's output (its workspace) is a test's input.
    build is not done) and runs `spread` in the build's workspace.
 5. Results (`stdout`, `stderr`, `exit-code`) land in the task's
    `api-data`; the client reads them back via the changes/tasks endpoints.
-6. `build-test` is CLI sugar: it chains build -> wait -> test-against-
-   build client-side. There is no `/v1/build-test` endpoint.
+6. `test --build` is CLI sugar: it chains build -> wait -> test-against-
+   build client-side. There is no `/v1/build-test` endpoint and no
+   `build-test` command.
 
 Details: `internals/overlord/buildteststate/.kb/build-test-flow.md` and
 `client/.kb/client.md`.

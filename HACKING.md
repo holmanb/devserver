@@ -52,10 +52,10 @@ ID   Status  Spawn                     Ready                     Summary
 ...
 ```
 
-To run a build-test job against a remote daemon, set `DEVSERVER_BASEURL`:
+To run a build-and-test job against a remote daemon, set `DEVSERVER_BASEURL`:
 
 ```
-$ DEVSERVER_BASEURL=http://buildhost:8000 go run ./cmd/devserver build-test ~/src/myproject --stream
+$ DEVSERVER_BASEURL=http://buildhost:8000 go run ./cmd/devserver test --build ~/src/myproject --stream
 ```
 
 

@@ -33,7 +33,7 @@ import (
 	"github.com/holmanb/devserver/internals/systemd"
 )
 
-const cmdRunSummary = "Run the build-test daemon"
+const cmdRunSummary = "Run the devserver daemon"
 const cmdRunDescription = `
 The run command starts {{.DisplayName}} and its HTTP API.
 `

@@ -10,8 +10,8 @@ attach an interactive terminal and debug it in place.
 Devserver is a stripped-down fork of Canonical's [Pebble] service manager. It
 keeps the daemon core — the HTTP API, changes, and tasks — and drops the
 service-management surface: no services, no plans or layers, no identities,
-notices, checks, or log forwarding. Just `run`, `build`, `test`, `build-test`,
-`changes`, and `tasks`.
+notices, checks, or log forwarding. Just `run`, `build`, `test`, `changes`,
+and `tasks`.
 
 ## Commands
 
@@ -20,7 +20,6 @@ notices, checks, or log forwarding. Just `run`, `build`, `test`, `build-test`,
 | `run`        | Start the daemon and its HTTP API                  |
 | `build`      | Upload a source directory and build it with snapcraft |
 | `test`       | Run spread tests, against uploaded source or a build |
-| `build-test` | Chain a build and a test against it (sugar)        |
 | `changes`    | List changes (each build/test run is a change)     |
 | `tasks`      | Show the tasks within a change                     |
 
@@ -37,15 +36,12 @@ notices, checks, or log forwarding. Just `run`, `build`, `test`, `build-test`,
 
 `test` options:
 
-* `--build <id>` — run tests in the workspace of a completed build (change
-  ID) instead of uploading source
-* `--stream`, `--debug`, `--timeout` — as above
-
-`build-test` options:
-
-* `--stream` — stream build and test output live
-* `--debug` — interactive mode across both phases
-* `--timeout` — overall timeout for the build and test run
+* `--build` — build the source with snapcraft first, then run the tests in
+  the fresh build's workspace; if the build fails, the tests are skipped
+* `--build-id <id>` — run tests in the workspace of an existing completed
+  build (change ID) instead of uploading source
+* `--stream`, `--debug`, `--timeout` — as above (`--timeout` applies to each
+  phase when building)
 
 ## Quick start
 
@@ -58,7 +54,7 @@ $ DEVSERVER=~/.local/share/devserver/default ./devserver run --http=:8000 -v --c
 Then, from a machine with the source tree, run the client:
 
 ```bash
-$ DEVSERVER_BASEURL=http://arc.local:8000 $HOME/git/devserver/devserver build-test $HOME/git/tako --stream
+$ DEVSERVER_BASEURL=http://arc.local:8000 $HOME/git/devserver/devserver test --build $HOME/git/tako --stream
 ```
 
 The client tars up the source directory and uploads it; the daemon then runs:
@@ -69,7 +65,7 @@ The client tars up the source directory and uploads it; the daemon then runs:
 
 The client reports the exit code of each step. The steps can also be run
 separately: `devserver build` produces a snap (fetch it with `--output`), and
-`devserver test --build <id>` re-runs the tests against a completed build
+`devserver test --build-id <id>` re-runs the tests against a completed build
 without rebuilding.
 
 ## Running as a systemd user service

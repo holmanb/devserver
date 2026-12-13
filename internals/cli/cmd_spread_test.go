@@ -17,6 +17,8 @@ package cli_test
 import (
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 
 	. "gopkg.in/check.v1"
 
@@ -41,16 +43,34 @@ func (s *DevserverSuite) TestTestDefaultsToPwd(c *C) {
 	c.Check(s.Stderr(), Matches, `(?s).*cannot communicate with server.*`)
 }
 
-func (s *DevserverSuite) TestTestBuildFlag(c *C) {
-	// The test command accepts --build: parsing succeeds and execution
+func (s *DevserverSuite) TestTestBuildIDFlag(c *C) {
+	// The test command accepts --build-id: parsing succeeds and execution
 	// reaches the daemon connection step (no source upload happens).
-	restore := fakeArgs("devserver", "test", "--build", "42")
+	restore := fakeArgs("devserver", "test", "--build-id", "42")
 	defer restore()
 
 	exitCode := cli.DevserverMain()
 	c.Check(exitCode, Equals, 1)
 	c.Check(s.Stderr(), Matches, `(?s).*cannot communicate with server.*`)
 	c.Check(s.Stderr(), Not(Matches), `(?s).*tarball.*`)
+}
+
+func (s *DevserverSuite) TestTestBuildAndBuildIDConflict(c *C) {
+	restore := fakeArgs("devserver", "test", "--build", "--build-id", "42")
+	defer restore()
+
+	exitCode := cli.DevserverMain()
+	c.Check(exitCode, Equals, 1)
+	c.Check(s.Stderr(), Matches, `(?s).*cannot specify both --build and --build-id.*`)
+}
+
+func (s *DevserverSuite) TestTestBuildIDAndPathConflict(c *C) {
+	restore := fakeArgs("devserver", "test", "/some/path", "--build-id", "42")
+	defer restore()
+
+	exitCode := cli.DevserverMain()
+	c.Check(exitCode, Equals, 1)
+	c.Check(s.Stderr(), Matches, `(?s).*cannot specify both a source path and --build-id.*`)
 }
 
 // buildChangeResult renders a completed build change JSON response.
@@ -121,7 +141,7 @@ func (s *DevserverSuite) TestTestAgainstBuild(c *C) {
 		requestCount++
 	})
 
-	restore := fakeArgs("devserver", "test", "--build", "42")
+	restore := fakeArgs("devserver", "test", "--build-id", "42")
 	defer restore()
 
 	exitCode := cli.DevserverMain()
@@ -129,4 +149,79 @@ func (s *DevserverSuite) TestTestAgainstBuild(c *C) {
 
 	output := s.Stdout()
 	c.Check(output, Matches, `(?s).*TEST.*Exit code: 0.*test output.*`)
+}
+
+func (s *DevserverSuite) TestTestBuildChainsBuildAndTest(c *C) {
+	srcDir := c.MkDir()
+	err := os.WriteFile(filepath.Join(srcDir, "hello.txt"), []byte("hello"), 0o644)
+	c.Assert(err, IsNil)
+
+	requestCount := 0
+	s.RedirectClientToTestServer(func(w http.ResponseWriter, r *http.Request) {
+		switch requestCount {
+		case 0:
+			// First request: POST /v1/builds
+			c.Check(r.Method, Equals, "POST")
+			c.Check(r.URL.Path, Equals, "/v1/builds")
+			c.Check(r.Header.Get("Content-Type"), Matches, "multipart/form-data.*")
+			fmt.Fprintf(w, `{"type": "async", "status-code": 202, "change": "42"}`)
+		case 1:
+			// Second request: GET /v1/changes/42/wait
+			c.Check(r.Method, Equals, "GET")
+			c.Check(r.URL.Path, Equals, "/v1/changes/42/wait")
+			fmt.Fprint(w, buildChangeResult(c, 0, "build output", ""))
+		case 2:
+			// Third request: POST /v1/tests referencing the fresh build.
+			c.Check(r.Method, Equals, "POST")
+			c.Check(r.URL.Path, Equals, "/v1/tests")
+			c.Check(r.Header.Get("Content-Type"), Equals, "application/json")
+			fmt.Fprintf(w, `{"type": "async", "status-code": 202, "change": "43"}`)
+		case 3:
+			// Fourth request: GET /v1/changes/43/wait
+			c.Check(r.Method, Equals, "GET")
+			c.Check(r.URL.Path, Equals, "/v1/changes/43/wait")
+			fmt.Fprint(w, testChangeResult(c, 0, "test output", "test stderr"))
+		default:
+			c.Fatalf("unexpected request %d: %s %s", requestCount, r.Method, r.URL.Path)
+		}
+		requestCount++
+	})
+
+	restore := fakeArgs("devserver", "test", "--build", srcDir)
+	defer restore()
+
+	exitCode := cli.DevserverMain()
+	c.Check(exitCode, Equals, 0)
+
+	output := s.Stdout()
+	c.Check(output, Matches, `(?s)BUILD.*Exit code: 0.*build output.*TEST.*Exit code: 0.*test output.*test stderr.*`)
+}
+
+func (s *DevserverSuite) TestTestBuildSkipsTestOnBuildFailure(c *C) {
+	srcDir := c.MkDir()
+	err := os.WriteFile(filepath.Join(srcDir, "hello.txt"), []byte("hello"), 0o644)
+	c.Assert(err, IsNil)
+
+	requestCount := 0
+	s.RedirectClientToTestServer(func(w http.ResponseWriter, r *http.Request) {
+		switch requestCount {
+		case 0:
+			fmt.Fprintf(w, `{"type": "async", "status-code": 202, "change": "42"}`)
+		case 1:
+			fmt.Fprint(w, buildChangeResult(c, 1, "building...", "error: build failed"))
+		default:
+			c.Fatalf("unexpected request %d", requestCount)
+		}
+		requestCount++
+	})
+
+	restore := fakeArgs("devserver", "test", "--build", srcDir)
+	defer restore()
+
+	exitCode := cli.DevserverMain()
+	c.Check(exitCode, Equals, 1)
+
+	output := s.Stdout()
+	c.Check(output, Matches, `(?s)BUILD.*Exit code: 1.*build failed.*`)
+	c.Check(output, Not(Matches), `(?s)TEST.*`)
 }

@@ -36,7 +36,7 @@ func (s *DevserverSuite) TestHelpAll(c *C) {
 
 	err := cli.RunMain()
 	c.Assert(err, Equals, nil)
-	c.Check(s.Stdout(), Matches, "(?s)Devserver lets you build source and run tests.*run.*help.*version.*changes.*build-test.*")
+	c.Check(s.Stdout(), Matches, "(?s)Devserver lets you build source and run tests.*run.*help.*version.*changes.*build.*test.*")
 	c.Check(s.Stderr(), Equals, "")
 }
 
