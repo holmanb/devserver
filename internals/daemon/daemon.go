@@ -116,12 +116,12 @@ func (t TransportType) IsConcealed() bool {
 
 // Options holds the daemon setup required for the initialization of a new daemon.
 type Options struct {
-	// Dir is the buildtest directory where all setup is found. Defaults to /var/lib/buildtest/default.
+	// Dir is the devserver directory where all setup is found. Defaults to /var/lib/devserver/default.
 	Dir string
 
 	// SocketPath is an optional path for the unix socket used for the client
 	// to communicate with the daemon. Defaults to a hidden (dotted) name inside
-	// the buildtest directory.
+	// the devserver directory.
 	SocketPath string
 
 	// HTTPAddress is the address for the plain HTTP API server, for example
@@ -569,7 +569,7 @@ func (d *Daemon) Stop(sigCh chan<- os.Signal) error {
 	if err != nil {
 		// do not stop the shutdown even if the tomb errors
 		// because we already scheduled a slow shutdown and
-			// exiting here will just restart buildtest (via systemd)
+			// exiting here will just restart devserver (via systemd)
 		// which will lead to confusing results.
 		if requestedRestart == restart.RestartSystem {
 			logger.Noticef("WARNING: cannot stop daemon: %v", err)
@@ -608,7 +608,7 @@ func (d *Daemon) rebootDelay() (time.Duration, error) {
 	if err == nil {
 		rebootDelay = rebootAt.Sub(now)
 	} else {
-		ovr := os.Getenv("BUILDTEST_REBOOT_DELAY") // for tests
+		ovr := os.Getenv("DEVSERVER_REBOOT_DELAY") // for tests
 		if ovr != "" {
 			d, err := time.ParseDuration(ovr)
 			if err == nil {
@@ -631,7 +631,7 @@ func (d *Daemon) doReboot(sigCh chan<- os.Signal, waitTimeout time.Duration) err
 		return err
 	}
 	// ask for shutdown and wait for it to happen.
-	// if we exit, buildtest will be restarted by systemd
+	// if we exit, devserver will be restarted by systemd
 	if err := rebootHandler(rebootDelay); err != nil {
 		return err
 	}
@@ -768,12 +768,12 @@ func (d *Daemon) RebootDidNotHappen(st *state.State) error {
 		// might get rolled back!!
 		restart.ClearReboot(st)
 		clearReboot(st)
-				logger.Noticef("Buildtest was restarted while a system restart was expected, buildtest retried to schedule and waited again for a system restart %d times and is giving up", rebootMaxTentatives)
+				logger.Noticef("Devserver was restarted while a system restart was expected, devserver retried to schedule and waited again for a system restart %d times and is giving up", rebootMaxTentatives)
 		return nil
 	}
 	st.Set("daemon-system-restart-tentative", nTentative)
 	d.state = st
-		logger.Noticef("Buildtest was restarted while a system restart was expected, buildtest will try to schedule and wait for a system restart again (tenative %d/%d)", nTentative, rebootMaxTentatives)
+		logger.Noticef("Devserver was restarted while a system restart was expected, devserver will try to schedule and wait for a system restart again (tenative %d/%d)", nTentative, rebootMaxTentatives)
 	return errExpectedReboot
 }
 

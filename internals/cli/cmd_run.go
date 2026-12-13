@@ -46,8 +46,8 @@ type sharedRunEnterOpts struct {
 
 var sharedRunEnterArgsHelp = map[string]string{
 	"--create-dirs": "Create {{.DisplayName}} directory on startup if it doesn't exist",
-	"--http":        `Start HTTP API listening on this address in "<address>:port" format (for example, ":4000", "192.0.2.0:4000", "[2001:db8::1]:4000") (also BUILDTEST_HTTP)`,
-	"--verbose":     "Log all output to stdout (also BUILDTEST_VERBOSE=1)",
+	"--http":        `Start HTTP API listening on this address in "<address>:port" format (for example, ":4000", "192.0.2.0:4000", "[2001:db8::1]:4000") (also DEVSERVER_HTTP)`,
+	"--verbose":     "Log all output to stdout (also DEVSERVER_VERBOSE=1)",
 }
 
 type cmdRun struct {
@@ -92,12 +92,12 @@ func (rcmd *cmdRun) Execute(args []string) error {
 }
 
 // httpAddress returns the HTTP address for the daemon, using the --http
-// flag if set, otherwise falling back to the BUILDTEST_HTTP environment variable.
+// flag if set, otherwise falling back to the DEVSERVER_HTTP environment variable.
 func (rcmd *cmdRun) httpAddress() string {
 	if rcmd.HTTP != "" {
 		return rcmd.HTTP
 	}
-	return os.Getenv("BUILDTEST_HTTP")
+	return os.Getenv("DEVSERVER_HTTP")
 }
 
 func (rcmd *cmdRun) run(ready chan<- func()) {
@@ -189,10 +189,10 @@ func runDaemon(rcmd *cmdRun, ch chan os.Signal, ready chan<- func()) error {
 		SocketPath:  rcmd.socketPath,
 		HTTPAddress: rcmd.httpAddress(),
 	}
-	if os.Getenv("BUILDTEST_VERBOSE") == "1" || rcmd.Verbose {
+	if os.Getenv("DEVSERVER_VERBOSE") == "1" || rcmd.Verbose {
 		dopts.ServiceOutput = os.Stdout
 	}
-	if os.Getenv("BUILDTEST_PERSIST") == "never" {
+	if os.Getenv("DEVSERVER_PERSIST") == "never" {
 		dopts.Persist = overlord.PersistNever
 	}
 

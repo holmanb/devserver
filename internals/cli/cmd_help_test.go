@@ -20,28 +20,28 @@ import (
 	"github.com/holmanb/devserver/internals/cli"
 )
 
-func (s *BuildtestSuite) TestHelpCommand(c *C) {
-	restore := fakeArgs("buildtest", "help")
+func (s *DevserverSuite) TestHelpCommand(c *C) {
+	restore := fakeArgs("devserver", "help")
 	defer restore()
 
 	err := cli.RunMain()
 	c.Assert(err, Equals, nil)
-	c.Check(s.Stdout(), Matches, "(?s)Buildtest lets you build source and run tests.*Commands can be classified as follows.*")
+	c.Check(s.Stdout(), Matches, "(?s)Devserver lets you build source and run tests.*Commands can be classified as follows.*")
 	c.Check(s.Stderr(), Equals, "")
 }
 
-func (s *BuildtestSuite) TestHelpAll(c *C) {
-	restore := fakeArgs("buildtest", "help", "--all")
+func (s *DevserverSuite) TestHelpAll(c *C) {
+	restore := fakeArgs("devserver", "help", "--all")
 	defer restore()
 
 	err := cli.RunMain()
 	c.Assert(err, Equals, nil)
-	c.Check(s.Stdout(), Matches, "(?s)Buildtest lets you build source and run tests.*run.*help.*version.*changes.*build-test.*")
+	c.Check(s.Stdout(), Matches, "(?s)Devserver lets you build source and run tests.*run.*help.*version.*changes.*build-test.*")
 	c.Check(s.Stderr(), Equals, "")
 }
 
-func (s *BuildtestSuite) TestHelpAllWithCommand(c *C) {
-	restore := fakeArgs("buildtest", "help", "help", "--all")
+func (s *DevserverSuite) TestHelpAllWithCommand(c *C) {
+	restore := fakeArgs("devserver", "help", "help", "--all")
 	defer restore()
 
 	err := cli.RunMain()
@@ -50,68 +50,68 @@ func (s *BuildtestSuite) TestHelpAllWithCommand(c *C) {
 	c.Check(s.Stderr(), Equals, "")
 }
 
-func (s *BuildtestSuite) TestHelpMan(c *C) {
-	restore := fakeArgs("buildtest", "help", "--man")
+func (s *DevserverSuite) TestHelpMan(c *C) {
+	restore := fakeArgs("devserver", "help", "--man")
 	defer restore()
 
 	err := cli.RunMain()
 	c.Assert(err, Equals, nil)
-	c.Check(s.Stdout(), Matches, `(?s)\.TH buildtest 8.*\.SH NAME.*buildtest \\- Build and test daemon.*`)
+	c.Check(s.Stdout(), Matches, `(?s)\.TH devserver 8.*\.SH NAME.*devserver \\- Build and test daemon.*`)
 	c.Check(s.Stderr(), Equals, "")
 }
 
-func (s *BuildtestSuite) TestHelpOption(c *C) {
-	restore := fakeArgs("buildtest", "--help")
+func (s *DevserverSuite) TestHelpOption(c *C) {
+	restore := fakeArgs("devserver", "--help")
 	defer restore()
 
 	err := cli.RunMain()
 	c.Assert(err, Equals, nil)
-	c.Check(s.Stdout(), Matches, "(?s)Buildtest lets you build source and run tests.*Commands can be classified as follows.*")
+	c.Check(s.Stdout(), Matches, "(?s)Devserver lets you build source and run tests.*Commands can be classified as follows.*")
 	c.Check(s.Stderr(), Equals, "")
 }
 
-func (s *BuildtestSuite) TestHelpWithCommand(c *C) {
-	restore := fakeArgs("buildtest", "help", "help")
+func (s *DevserverSuite) TestHelpWithCommand(c *C) {
+	restore := fakeArgs("devserver", "help", "help")
 	defer restore()
 
 	err := cli.RunMain()
 	c.Assert(err, Equals, nil)
-	c.Check(s.Stdout(), Matches, "(?s)Usage.*buildtest help.*The help command.*help command options.*")
+	c.Check(s.Stdout(), Matches, "(?s)Usage.*devserver help.*The help command.*help command options.*")
 	c.Check(s.Stderr(), Equals, "")
 }
 
-func (s *BuildtestSuite) TestHelpWithUnknownCommand(c *C) {
-	restore := fakeArgs("buildtest", "help", "dachshund")
+func (s *DevserverSuite) TestHelpWithUnknownCommand(c *C) {
+	restore := fakeArgs("devserver", "help", "dachshund")
 	defer restore()
 
 	err := cli.RunMain()
-	c.Assert(err, ErrorMatches, `unknown command "dachshund", see 'buildtest help'`)
+	c.Assert(err, ErrorMatches, `unknown command "dachshund", see 'devserver help'`)
 	c.Check(s.Stdout(), Equals, "")
 	c.Check(s.Stderr(), Equals, "")
 }
 
-func (s *BuildtestSuite) TestHelpWithUnknownSubcommand(c *C) {
-	restore := fakeArgs("buildtest", "help", "changes", "dachshund")
+func (s *DevserverSuite) TestHelpWithUnknownSubcommand(c *C) {
+	restore := fakeArgs("devserver", "help", "changes", "dachshund")
 	defer restore()
 
 	err := cli.RunMain()
-	c.Assert(err, ErrorMatches, `unknown command "dachshund", see 'buildtest help changes'`)
+	c.Assert(err, ErrorMatches, `unknown command "dachshund", see 'devserver help changes'`)
 	c.Check(s.Stdout(), Equals, "")
 	c.Check(s.Stderr(), Equals, "")
 }
 
-func (s *BuildtestSuite) TestCommandWithHelpOption(c *C) {
-	restore := fakeArgs("buildtest", "help", "--help")
+func (s *DevserverSuite) TestCommandWithHelpOption(c *C) {
+	restore := fakeArgs("devserver", "help", "--help")
 	defer restore()
 
 	err := cli.RunMain()
 	c.Assert(err, Equals, nil)
-	c.Check(s.Stdout(), Matches, "(?s)Usage.*buildtest help.*The help command.*help command options.*")
+	c.Check(s.Stdout(), Matches, "(?s)Usage.*devserver help.*The help command.*help command options.*")
 	c.Check(s.Stderr(), Equals, "")
 }
 
-func (s *BuildtestSuite) TestAddHelpCategory(c *C) {
-	restore := fakeArgs("buildtest")
+func (s *DevserverSuite) TestAddHelpCategory(c *C) {
+	restore := fakeArgs("devserver")
 	defer restore()
 
 	cli.HelpCategories = append(cli.HelpCategories, cli.HelpCategory{

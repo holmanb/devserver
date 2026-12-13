@@ -60,8 +60,8 @@ func (s *LogSuite) TestDebugf(c *C) {
 }
 
 func (s *LogSuite) TestDebugfEnv(c *C) {
-	os.Setenv("BUILDTEST_DEBUG", "1")
-	defer os.Unsetenv("BUILDTEST_DEBUG")
+	os.Setenv("DEVSERVER_DEBUG", "1")
+	defer os.Unsetenv("DEVSERVER_DEBUG")
 
 	logger.Debugf("xyzzy")
 	c.Check(s.logbuf.String(), Matches, `.* PREFIX: DEBUG xyzzy.*\n`)
@@ -86,7 +86,7 @@ func (s *LogSuite) TestSecurityWarn(c *C) {
 	logger.SecurityWarn(logger.SecuritySysShutdown, "bar", "Desc Ription")
 	c.Check(s.logbuf.String(), Matches,
 		`20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d.\d\d\dZ PREFIX: `+
-			`\{"type":"security","datetime":"2\d\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ","level":"WARN","event":"sys_shutdown:bar","description":"Desc Ription","appid":"buildtest"\}\n`,
+			`\{"type":"security","datetime":"2\d\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ","level":"WARN","event":"sys_shutdown:bar","description":"Desc Ription","appid":"devserver"\}\n`,
 	)
 }
 
@@ -94,7 +94,7 @@ func (s *LogSuite) TestSecurityCritical(c *C) {
 	logger.SecurityCritical(logger.SecuritySysShutdown, "", "")
 	c.Check(s.logbuf.String(), Matches,
 		`20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d.\d\d\dZ PREFIX: `+
-			`\{"type":"security","datetime":"2\d\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ","level":"CRITICAL","event":"sys_shutdown","appid":"buildtest"\}\n`,
+			`\{"type":"security","datetime":"2\d\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ","level":"CRITICAL","event":"sys_shutdown","appid":"devserver"\}\n`,
 	)
 }
 

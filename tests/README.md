@@ -1,4 +1,4 @@
-# Buildtest Integration Tests
+# Devserver Integration Tests
 
 This directory holds a suite of integration tests for end-to-end tests of things like buildtest run. They use the standard go test runner, but are only executed if you set the integration build constraint.
 
@@ -8,9 +8,9 @@ This directory holds a suite of integration tests for end-to-end tests of things
 go test -count=1 -tags=integration ./tests/
 ```
 
-The above command will build Buildtest first, then run tests with it.
+The above command will build Devserver first, then run tests with it.
 
-To use an existing Buildtest binary rather than building one, you can explicitly set the flag `-buildtestbin`. For example, the following command will use a pre-built Buildtest at `/home/ubuntu/buildtest`:
+To use an existing Devserver binary rather than building one, you can explicitly set the flag `-buildtestbin`. For example, the following command will use a pre-built Devserver at `/home/ubuntu/buildtest`:
 
 ```bash
 go test -v -count=1 -tags=integration ./tests -buildtestbin=/home/ubuntu/buildtest

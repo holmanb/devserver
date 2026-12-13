@@ -24,7 +24,7 @@ import (
 	"github.com/holmanb/devserver/internals/cli"
 )
 
-func (s *BuildtestSuite) TestMaybeCopyBuildTestDir(c *C) {
+func (s *DevserverSuite) TestMaybeCopyBuildTestDir(c *C) {
 	src := c.MkDir()
 	err := os.MkdirAll(path.Join(src, "a", "b", "c"), 0700)
 	c.Assert(err, IsNil)
@@ -66,7 +66,7 @@ func (s *BuildtestSuite) TestMaybeCopyBuildTestDir(c *C) {
 	})
 }
 
-func (s *BuildtestSuite) TestMaybeCopyBuildTestDirNoCopy(c *C) {
+func (s *DevserverSuite) TestMaybeCopyBuildTestDirNoCopy(c *C) {
 	src := c.MkDir()
 	err := os.MkdirAll(path.Join(src, "a", "b", "c"), 0700)
 	c.Assert(err, IsNil)
@@ -104,7 +104,7 @@ func (s *BuildtestSuite) TestMaybeCopyBuildTestDirNoCopy(c *C) {
 	})
 }
 
-func (s *BuildtestSuite) TestMaybeCopyBuildTestDirSourceNotExist(c *C) {
+func (s *DevserverSuite) TestMaybeCopyBuildTestDirSourceNotExist(c *C) {
 	tmpDir := c.MkDir()
 	dst := path.Join(tmpDir, "dst")
 	err := os.Mkdir(dst, 0o700)
@@ -114,7 +114,7 @@ func (s *BuildtestSuite) TestMaybeCopyBuildTestDirSourceNotExist(c *C) {
 	c.Assert(err, IsNil)
 }
 
-func (s *BuildtestSuite) TestMaybeCopyBuildTestDirSourceNotADirectory(c *C) {
+func (s *DevserverSuite) TestMaybeCopyBuildTestDirSourceNotADirectory(c *C) {
 	tmpDir := c.MkDir()
 	dst := path.Join(tmpDir, "dst")
 	err := os.Mkdir(dst, 0o700)
@@ -126,20 +126,20 @@ func (s *BuildtestSuite) TestMaybeCopyBuildTestDirSourceNotADirectory(c *C) {
 	c.Assert(err, ErrorMatches, ".*not a directory.*")
 }
 
-func (s *BuildtestSuite) TestHTTPAddressEnvVar(c *C) {
-	os.Setenv("BUILDTEST_HTTP", "")
+func (s *DevserverSuite) TestHTTPAddressEnvVar(c *C) {
+	os.Setenv("DEVSERVER_HTTP", "")
 
 	// No flag, no env var: empty.
 	cmd := cli.NewCmdRun("")
 	c.Check(cli.CmdRunHTTPAddress(cmd), Equals, "")
 
 	// Env var only.
-	os.Setenv("BUILDTEST_HTTP", ":4000")
+	os.Setenv("DEVSERVER_HTTP", ":4000")
 	c.Check(cli.CmdRunHTTPAddress(cmd), Equals, ":4000")
 
 	// Flag overrides env var.
 	cmd = cli.NewCmdRun(":5000")
 	c.Check(cli.CmdRunHTTPAddress(cmd), Equals, ":5000")
 
-	os.Setenv("BUILDTEST_HTTP", "")
+	os.Setenv("DEVSERVER_HTTP", "")
 }

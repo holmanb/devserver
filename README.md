@@ -1,13 +1,13 @@
-# Buildtest
+# Devserver
 
 _Remotely build and test, over HTTP._
 
-**Buildtest** is a minimal daemon for remote build-and-test jobs. Upload a
+**Devserver** is a minimal daemon for remote build-and-test jobs. Upload a
 source tree, and the daemon builds it with [snapcraft] and runs your [spread]
 tests, streaming output back to the client in real time. When a build fails,
 attach an interactive terminal and debug it in place.
 
-Buildtest is a stripped-down fork of Canonical's [Pebble] service manager. It
+Devserver is a stripped-down fork of Canonical's [Pebble] service manager. It
 keeps the daemon core — the HTTP API, changes, and tasks — and drops the
 service-management surface: no services, no plans or layers, no identities,
 notices, checks, or log forwarding. Just `run`, `changes`, `tasks`, and
@@ -35,13 +35,13 @@ notices, checks, or log forwarding. Just `run`, `changes`, `tasks`, and
 On the build machine, start the server:
 
 ```bash
-$ BUILDTEST=~/.local/share/buildtest/default ./buildtest run --http=:8000 -v --create-dirs
+$ DEVSERVER=~/.local/share/buildtest/default ./buildtest run --http=:8000 -v --create-dirs
 ```
 
 Then, from a machine with the source tree, run the client:
 
 ```bash
-$ BUILDTEST_BASEURL=http://arc.local:8000 $HOME/git/buildtest/buildtest build-test $HOME/git/tako --stream
+$ DEVSERVER_BASEURL=http://arc.local:8000 $HOME/git/buildtest/buildtest build-test $HOME/git/tako --stream
 ```
 
 The client tars up the source directory and uploads it; the daemon then runs:
@@ -69,20 +69,20 @@ Useful commands:
 ```bash
 $ systemctl --user status buildtest
 $ journalctl --user -u buildtest        # daemon logs
-$ systemctl --user edit buildtest      # override BUILDTEST or the port
+$ systemctl --user edit buildtest      # override DEVSERVER or the port
 ```
 
 To change the port, re-run the script with `HTTP_ADDR` set (for example
 `HTTP_ADDR=127.0.0.1:9000 systemd/install.sh`), or add a drop-in with
-`Environment=BUILDTEST_HTTP=...` and a matching `ExecStart=`.
+`Environment=DEVSERVER_HTTP=...` and a matching `ExecStart=`.
 
 ## Configuration
 
 | Variable            | Used by | Meaning                                                   |
 | ------------------- | ------- | --------------------------------------------------------- |
-| `BUILDTEST`         | daemon  | Data directory (state is kept here)                       |
-| `BUILDTEST_HTTP`    | daemon  | Address for the HTTP API, e.g. `:8000` (same as `--http`) |
-| `BUILDTEST_BASEURL` | client  | Base URL of the remote daemon                             |
+| `DEVSERVER`         | daemon  | Data directory (state is kept here)                       |
+| `DEVSERVER_HTTP`    | daemon  | Address for the HTTP API, e.g. `:8000` (same as `--http`) |
+| `DEVSERVER_BASEURL` | client  | Base URL of the remote daemon                             |
 
 ## Hacking and development
 
@@ -97,7 +97,7 @@ please open an issue to discuss it before submitting a pull request.
 
 ## License
 
-Buildtest is licensed under the [GPLv3](COPYING). It is based on
+Devserver is licensed under the [GPLv3](COPYING). It is based on
 [Pebble](https://github.com/canonical/pebble), Copyright (c) Canonical Ltd.
 
 [snapcraft]: https://snapcraft.io

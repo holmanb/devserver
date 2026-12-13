@@ -1,8 +1,8 @@
 name: buildtest
 adopt-info: buildtest-release-data
-summary: Buildtest - remotely build and test, over HTTP
+summary: Devserver - remotely build and test, over HTTP
 description: |
-  Buildtest is a minimal daemon for remote build-and-test jobs. Upload a
+  Devserver is a minimal daemon for remote build-and-test jobs. Upload a
   source tree, and the daemon builds it with snapcraft and runs your spread
   tests, streaming output back to the client in real time. When a build
   fails, attach an interactive terminal and debug it in place.
@@ -16,7 +16,7 @@ description: |
   * Inspect build and test runs: `buildtest changes`, `buildtest tasks`
   * Abort a stuck build: `buildtest changes --abort <id>`
 
-  Buildtest stores its state in the directory given by `$BUILDTEST`
+  Devserver stores its state in the directory given by `$DEVSERVER`
   (defaulting to `$HOME/snap/buildtest/<snap_revision>` when installed as
   a snap).
 
@@ -63,7 +63,7 @@ parts:
       # Set snap version
       craftctl set version="$version"
 
-      # Buildtest releases are semantically versioned and have a "v" prefix
+      # Devserver releases are semantically versioned and have a "v" prefix
       [[ "${version}" == *"git"* ]] && grade=devel || grade=stable
       craftctl set grade="$grade"
     after: [buildtest]

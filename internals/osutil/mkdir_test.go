@@ -213,10 +213,10 @@ func (mkdirSuite) TestMakeParentsChmodAndChown(c *check.C) {
 		c.Skip("requires running as root")
 	}
 
-	username := os.Getenv("BUILDTEST_TEST_USER")
-	group := os.Getenv("BUILDTEST_TEST_GROUP")
+	username := os.Getenv("DEVSERVER_TEST_USER")
+	group := os.Getenv("DEVSERVER_TEST_GROUP")
 	if username == "" || group == "" {
-		c.Fatalf("must set BUILDTEST_TEST_USER and BUILDTEST_TEST_GROUP")
+		c.Fatalf("must set DEVSERVER_TEST_USER and DEVSERVER_TEST_GROUP")
 	}
 
 	u, err := user.Lookup(username)

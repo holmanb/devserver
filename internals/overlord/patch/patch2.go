@@ -9,7 +9,7 @@ func init() {
 }
 
 // patch2 historically migrated legacy identities into the state's
-// "identities" data. Identity management has been removed from Buildtest,
+// "identities" data. Identity management has been removed from Devserver,
 // so this patch is now a no-op; it must remain registered so that the
 // patch level of existing state files stays consistent.
 func patch2(s *state.State) error {

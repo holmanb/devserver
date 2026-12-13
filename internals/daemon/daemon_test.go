@@ -224,7 +224,7 @@ func (s *daemonSuite) TestExplicitPaths(c *C) {
 }
 
 func (s *daemonSuite) TestCommandMethodDispatch(c *C) {
-	fakeUserAgent := "some-agent-talking-to-buildtest/1.0"
+	fakeUserAgent := "some-agent-talking-to-devserver/1.0"
 
 	cmd := &Command{d: s.newDaemon(c)}
 	handler := &fakeHandler{cmd: cmd}
@@ -644,7 +644,7 @@ func (s *daemonSuite) TestRestartShutdownWithSigtermInBetween(c *C) {
 }
 
 // This test tests that when there is a shutdown we close the sigterm
-// handler so that systemd can kill buildtest.
+// handler so that systemd can kill devserver.
 func (s *daemonSuite) TestRestartShutdown(c *C) {
 	oldRebootNoticeWait := rebootNoticeWait
 	oldRebootWaitTimeout := rebootWaitTimeout
@@ -947,7 +947,7 @@ func ensureSecurityLog(c *C, logs, level, event, description string) {
 			log.Level == level &&
 			log.Event == event &&
 			log.Description == description &&
-			log.AppID == "buildtest" {
+			log.AppID == "devserver" {
 			gotLog = true
 		}
 	}

@@ -31,23 +31,23 @@ import (
 	"github.com/holmanb/devserver/internals/servicelog"
 )
 
-var buildtestBin = flag.String("buildtestbin", "", "Path to the pre-built Buildtest binary")
+var devserverBin = flag.String("devserverbin", "", "Path to the pre-built Devserver binary")
 
-// TestMain builds the buildtest binary of `-buildtestbin` flag is not set
+// TestMain builds the devserver binary of `-devserverbin` flag is not set
 // before running the integration tests.
 func TestMain(m *testing.M) {
 	flag.Parse()
 
-	if *buildtestBin == "" {
-		goBuild := exec.Command("go", "build", "-o", "../buildtest", "../cmd/buildtest")
+	if *devserverBin == "" {
+		goBuild := exec.Command("go", "build", "-o", "../devserver", "../cmd/devserver")
 		if err := goBuild.Run(); err != nil {
-			fmt.Println("Cannot build buildtest binary:", err)
+			fmt.Println("Cannot build devserver binary:", err)
 			os.Exit(1)
 		}
-		*buildtestBin = "../buildtest"
+		*devserverBin = "../devserver"
 	} else {
-		// Use the pre-built Buildtest binary provided by the buildtestBin flag.
-		fmt.Println("Using pre-built Buildtest binary at:", *buildtestBin)
+		// Use the pre-built Devserver binary provided by the devserverBin flag.
+		fmt.Println("Using pre-built Devserver binary at:", *devserverBin)
 	}
 
 	exitCode := m.Run()
@@ -71,17 +71,17 @@ func createLayer(t *testing.T, buildTestDir, layerFileName, layerYAML string) {
 	}
 }
 
-// buildtestDaemon starts the buildtest daemon with optional arguments
+// devserverDaemon starts the devserver daemon with optional arguments
 // and returns two channels yielding the lines from standard output and
 // standard error. The runOrEnter argument should be "run" or "enter".
-func buildtestDaemon(t *testing.T, buildTestDir string, runOrEnter string, args ...string) (stdoutCh chan string, stderrCh chan string) {
+func devserverDaemon(t *testing.T, buildTestDir string, runOrEnter string, args ...string) (stdoutCh chan string, stderrCh chan string) {
 	t.Helper()
 
 	stdoutCh = make(chan string)
 	stderrCh = make(chan string)
 
-	cmd := exec.Command(*buildtestBin, append([]string{runOrEnter}, args...)...)
-	cmd.Env = append(os.Environ(), "BUILDTEST="+buildTestDir)
+	cmd := exec.Command(*devserverBin, append([]string{runOrEnter}, args...)...)
+	cmd.Env = append(os.Environ(), "DEVSERVER="+buildTestDir)
 
 	stdoutPipe, err := cmd.StdoutPipe()
 	if err != nil {
@@ -94,7 +94,7 @@ func buildtestDaemon(t *testing.T, buildTestDir string, runOrEnter string, args 
 
 	err = cmd.Start()
 	if err != nil {
-		t.Fatalf("Error starting 'buildtest %s': %v", runOrEnter, err)
+		t.Fatalf("Error starting 'devserver %s': %v", runOrEnter, err)
 	}
 
 	stopStdout := make(chan struct{})
@@ -112,7 +112,7 @@ func buildtestDaemon(t *testing.T, buildTestDir string, runOrEnter string, args 
 		select {
 		case <-waitDone:
 		default:
-			// If buildtest hasn't exited yet, send Ctrl-C signal. Don't error if
+			// If devserver hasn't exited yet, send Ctrl-C signal. Don't error if
 			// it fails (in case it's just terminated).
 			cmd.Process.Signal(os.Interrupt)
 			<-waitDone
@@ -154,7 +154,7 @@ func waitForLog(t *testing.T, linesCh <-chan string, expectedService, expectedLo
 			if err != nil {
 				// Not a service log line (e.g. a daemon log line); fall
 				// back to a plain substring match.
-				if expectedService == "buildtest" && strings.Contains(line, expectedLog) {
+				if expectedService == "devserver" && strings.Contains(line, expectedLog) {
 					return
 				}
 				continue
@@ -226,21 +226,21 @@ func waitForTermination(t *testing.T, ch <-chan string, timeout time.Duration) {
 				return
 			}
 		case <-timeoutCh:
-			t.Fatal("timed out waiting for buildtest to terminate (channel to drain)")
+			t.Fatal("timed out waiting for devserver to terminate (channel to drain)")
 		}
 	}
 }
 
-// runBuildtestCommand runs a buildtest command and returns the standard output.
-func runBuildtestCommand(t *testing.T, buildTestDir string, args ...string) string {
+// runDevserverCommand runs a devserver command and returns the standard output.
+func runDevserverCommand(t *testing.T, buildTestDir string, args ...string) string {
 	t.Helper()
 
-	cmd := exec.Command(*buildtestBin, args...)
-	cmd.Env = append(os.Environ(), "BUILDTEST="+buildTestDir)
+	cmd := exec.Command(*devserverBin, args...)
+	cmd.Env = append(os.Environ(), "DEVSERVER="+buildTestDir)
 
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("error executing buildtest command: %v\nOutput:\n%s", err, output)
+		t.Fatalf("error executing devserver command: %v\nOutput:\n%s", err, output)
 	}
 
 	return string(output)

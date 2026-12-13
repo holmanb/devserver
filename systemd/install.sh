@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install Buildtest as a systemd user service.
+# Install Devserver as a systemd user service.
 #
 # Builds the buildtest binary (if not already installed), installs it to
 # ~/bin/buildtest, copies the user unit to ~/.config/systemd/user/, then
@@ -11,7 +11,7 @@
 #                                         # installing (for packaging)
 #
 # Environment overrides:
-#   BUILDTEST_BIN   existing binary to install instead of building (e.g. a
+#   DEVSERVER_BIN   existing binary to install instead of building (e.g. a
 #                   downloaded release tarball)
 #   DEST_DIR        same as --dest-dir
 #   BIN_DIR         binary destination (default: ~/bin)
@@ -51,13 +51,13 @@ while [ $# -gt 0 ]; do
 done
 
 # Locate or build the binary.
-if [ -n "$BUILDTEST_BIN" ]; then
-	[ -f "$BUILDTEST_BIN" ] || die "BUILDTEST_BIN not found: $BUILDTEST_BIN"
-	SRC_BIN=$BUILDTEST_BIN
+if [ -n "$DEVSERVER_BIN" ]; then
+	[ -f "$DEVSERVER_BIN" ] || die "DEVSERVER_BIN not found: $DEVSERVER_BIN"
+	SRC_BIN=$DEVSERVER_BIN
 elif [ -f "$REPO_DIR/cmd/$BIN_NAME/$BIN_NAME" ]; then
 	SRC_BIN=$REPO_DIR/cmd/$BIN_NAME/$BIN_NAME
 else
-	command -v go >/dev/null 2>&1 || die "go not found; build the binary first or set BUILDTEST_BIN"
+	command -v go >/dev/null 2>&1 || die "go not found; build the binary first or set DEVSERVER_BIN"
 	echo "Building $BIN_NAME..."
 	(cd "$REPO_DIR" && go build -trimpath -o "cmd/$BIN_NAME/$BIN_NAME" "./cmd/$BIN_NAME")
 	SRC_BIN=$REPO_DIR/cmd/$BIN_NAME/$BIN_NAME

@@ -91,7 +91,7 @@ func (s *managerSuite) TestBuildTestCreatesTasks(c *C) {
 }
 
 func (s *managerSuite) TestTempDir(c *C) {
-	buildTestDir := "/var/lib/buildtest"
+	buildTestDir := "/var/lib/devserver"
 	st := state.New(nil)
 	runner := state.NewTaskRunner(st)
 	mgr := buildteststate.NewManager(buildTestDir, runner)

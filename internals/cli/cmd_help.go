@@ -65,11 +65,11 @@ func addHelp(parser *flags.Parser) error {
 	help.ShowHelp = func() error {
 		// this function is called via --help (or -h). In that
 		// case, parser.Command.Active should be the command
-		// on which help is being requested (like "buildtest foo
+		// on which help is being requested (like "devserver foo
 		// --help", active is foo), or nil in the toplevel.
 		if parser.Command.Active == nil {
-			// this means *either* a bare 'buildtest --help',
-			// *or* 'buildtest --help command'
+			// this means *either* a bare .devserver --help.,
+			// *or* .devserver --help.command'
 			//
 			// If we return nil in the first case go-flags
 			// will throw up an ErrCommandRequired on its
@@ -162,7 +162,7 @@ func (cmd cmdHelp) Execute(args []string) error {
 			}
 			return fmt.Errorf("unknown command %q, see '%s'", subname, sug)
 		}
-		// this makes "buildtest help foo" work the same as "buildtest foo --help"
+		// this makes "devserver help foo" work the same as "devserver foo --help"
 		cmd.parser.Command.Active = subcmd
 	}
 	if subcmd != cmd.parser.Command {
@@ -201,37 +201,37 @@ var (
 {{.DisplayName}} lets you build source and run tests on the system that is
 running the daemon.
 `)
-	buildtestUsage               = "Usage: {{.ProgramName}} <command> [<options>...]"
-	buildtestHelpCategoriesIntro = "Commands can be classified as follows:"
+	devserverUsage               = "Usage: {{.ProgramName}} <command> [<options>...]"
+	devserverHelpCategoriesIntro = "Commands can be classified as follows:"
 
 	HelpFooter = strings.TrimSpace(`
-Set the BUILDTEST environment variable to override the configuration directory
-(which defaults to {{.DefaultDir}}). Set BUILDTEST_SOCKET to override
-the unix socket used for the API (defaults to $BUILDTEST/.buildtest.socket).
+Set the DEVSERVER environment variable to override the configuration directory
+(which defaults to {{.DefaultDir}}). Set DEVSERVER_SOCKET to override
+the unix socket used for the API (defaults to $DEVSERVER/.devserver.socket).
 `)
 
-	buildtestHelpAllFooter = "For more information about a command, run '{{.ProgramName}} help <command>'."
-	buildtestHelpFooter    = "For a short summary of all commands, run '{{.ProgramName}} help --all'."
+	devserverHelpAllFooter = "For more information about a command, run '{{.ProgramName}} help <command>'."
+	devserverHelpFooter    = "For a short summary of all commands, run '{{.ProgramName}} help --all'."
 )
 
 func printHelpHeader() {
 	fmt.Fprintln(Stdout, applyPersonality(HelpHeader))
 	fmt.Fprintln(Stdout)
-	fmt.Fprintln(Stdout, applyPersonality(buildtestUsage))
+	fmt.Fprintln(Stdout, applyPersonality(devserverUsage))
 	fmt.Fprintln(Stdout)
-	fmt.Fprintln(Stdout, applyPersonality(buildtestHelpCategoriesIntro))
+	fmt.Fprintln(Stdout, applyPersonality(devserverHelpCategoriesIntro))
 }
 
 func printHelpAllFooter() {
 	fmt.Fprintln(Stdout)
 	fmt.Fprintln(Stdout, applyPersonality(HelpFooter))
 	fmt.Fprintln(Stdout)
-	fmt.Fprintln(Stdout, applyPersonality(buildtestHelpAllFooter))
+	fmt.Fprintln(Stdout, applyPersonality(devserverHelpAllFooter))
 }
 
 func printHelpFooter() {
 	printHelpAllFooter()
-	fmt.Fprintln(Stdout, applyPersonality(buildtestHelpFooter))
+	fmt.Fprintln(Stdout, applyPersonality(devserverHelpFooter))
 }
 
 // this is called when the Execute returns a flags.Error with ErrCommandRequired
@@ -251,7 +251,7 @@ func printShortHelp() {
 	printHelpFooter()
 }
 
-// this is "buildtest help --all"
+// this is "devserver help --all"
 func printLongHelp(parser *flags.Parser) {
 	printHelpHeader()
 	maxLen := 0

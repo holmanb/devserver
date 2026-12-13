@@ -1,6 +1,6 @@
-# Buildtest Go style guide
+# Devserver Go style guide
 
-This is the Go style guide we use for the Buildtest project. It's also the style we're converging on for other Go projects maintained by the author.
+This is the Go style guide we use for the Devserver project. It's also the style we're converging on for other Go projects maintained by the author.
 
 New code should follow these guidelines, unless there's a good reason not to. Sometimes existing code doesn't follow these, but we're happy for it to be updated to do so (either all at once, or as you change nearby code).
 
@@ -552,7 +552,7 @@ If a test should not continue at a certain point, use `t.Fatalf` instead of `t.E
 Complex tests should have a verbose comment describing what they are testing. Example:
 
 ```go
-// TestCreateDirs tests that Buildtest will create the buildtest directory on startup
+// TestCreateDirs tests that Devserver will create the buildtest directory on startup
 // with the `--create-dirs` option.
 func TestCreateDirs(t *testing.T) {
 	tmpDir := t.TempDir()

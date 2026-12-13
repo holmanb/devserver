@@ -190,7 +190,7 @@ const (
 	// status was updated. The key for change-update notices is the change ID.
 	ChangeUpdateNotice NoticeType = "change-update"
 
-	// A custom notice reported via the Buildtest client API or "buildtest notify".
+	// A custom notice reported via the Devserver client API or "devserver notify".
 	// The key and data fields are provided by the user. The key must be in
 	// the format "example.com/path" to ensure well-namespaced notice keys.
 	CustomNotice NoticeType = "custom"

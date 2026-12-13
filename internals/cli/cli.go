@@ -63,12 +63,12 @@ type CmdInfo struct {
 	Name string
 
 	// Summary is a single-line help string that will be displayed
-	// in the full Buildtest help manual (i.e. help --all)
+	// in the full Devserver help manual (i.e. help --all)
 	Summary string
 
 	// Description contains exhaustive documentation about the command,
 	// that will be reflected in the specific help manual for the
-	// command, and in the Buildtest man page.
+	// command, and in the Devserver man page.
 	Description string
 
 	// New is a function that creates a new instance of the command.
@@ -92,7 +92,7 @@ type CmdInfo struct {
 	Debug bool
 }
 
-// commands holds information about all the regular Buildtest commands.
+// commands holds information about all the regular Devserver commands.
 var commands []*CmdInfo
 
 // AddCommand adds a command to the top-level parser.
@@ -246,7 +246,7 @@ var (
 	osExit      = os.Exit
 )
 
-// exitStatus can be used in panic(&exitStatus{code}) to cause Buildtest's main
+// exitStatus can be used in panic(&exitStatus{code}) to cause Devserver's main
 // function to exit with a given exit code, for the rare cases when you want
 // to return an exit code other than 0 or 1, or when an error return is not
 // possible.
@@ -259,7 +259,7 @@ func (e *exitStatus) Error() string {
 }
 
 type RunOptions struct {
-	// when starting a daemon ("buildtest run"), the ClientConfig.Socket value
+	// when starting a daemon ("devserver run"), the ClientConfig.Socket value
 	// is also used as the Unix domain socket path for the listening socket
 	ClientConfig *client.Config
 	Logger       logger.Logger
@@ -281,7 +281,7 @@ func withDefaultRunOptions(opts *RunOptions) *RunOptions {
 	}
 
 	if localOpts.BuildTestDir == "" {
-		localOpts.BuildTestDir = os.Getenv("BUILDTEST")
+		localOpts.BuildTestDir = os.Getenv("DEVSERVER")
 		if localOpts.BuildTestDir == "" {
 			localOpts.BuildTestDir = cmd.DefaultDir
 		}
@@ -293,13 +293,13 @@ func withDefaultRunOptions(opts *RunOptions) *RunOptions {
 		localOpts.ClientConfig = &client.Config{}
 	}
 	if localOpts.ClientConfig.Socket == "" {
-		localOpts.ClientConfig.Socket = os.Getenv("BUILDTEST_SOCKET")
+		localOpts.ClientConfig.Socket = os.Getenv("DEVSERVER_SOCKET")
 		if localOpts.ClientConfig.Socket == "" {
-			localOpts.ClientConfig.Socket = filepath.Join(localOpts.BuildTestDir, ".buildtest.socket")
+			localOpts.ClientConfig.Socket = filepath.Join(localOpts.BuildTestDir, ".devserver.socket")
 		}
 	}
 	if localOpts.ClientConfig.BaseURL == "" {
-		localOpts.ClientConfig.BaseURL = os.Getenv("BUILDTEST_BASEURL")
+		localOpts.ClientConfig.BaseURL = os.Getenv("DEVSERVER_BASEURL")
 	}
 	return &localOpts
 }
@@ -402,7 +402,7 @@ func errorToMessage(e error) (normalMessage string, err error) {
 }
 
 func getCopySource() string {
-	return os.Getenv("BUILDTEST_COPY_ONCE")
+	return os.Getenv("DEVSERVER_COPY_ONCE")
 }
 
 func printClientVersion() {

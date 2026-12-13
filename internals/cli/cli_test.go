@@ -23,7 +23,7 @@ func Test(t *testing.T) {
 	testutil.PrintGoroutineLeaks(t, TestingT)
 }
 
-type BaseBuildtestSuite struct {
+type BaseDevserverSuite struct {
 	testutil.BaseTest
 	stdin     *bytes.Buffer
 	stdout    *bytes.Buffer
@@ -34,15 +34,15 @@ type BaseBuildtestSuite struct {
 	AuthFile string
 }
 
-func (s *BaseBuildtestSuite) readPassword(fd int) ([]byte, error) {
+func (s *BaseDevserverSuite) readPassword(fd int) ([]byte, error) {
 	return []byte(s.password), nil
 }
 
-func (s *BaseBuildtestSuite) SetUpTest(c *C) {
+func (s *BaseDevserverSuite) SetUpTest(c *C) {
 	s.BaseTest.SetUpTest(c)
 
 	s.buildTestDir = c.MkDir()
-	os.Setenv("BUILDTEST", s.buildTestDir)
+	os.Setenv("DEVSERVER", s.buildTestDir)
 
 	s.stdin = bytes.NewBuffer(nil)
 	s.stdout = bytes.NewBuffer(nil)
@@ -65,9 +65,9 @@ func (s *BaseBuildtestSuite) SetUpTest(c *C) {
 	os.Setenv("XDG_CONFIG_HOME", configHome)
 }
 
-func (s *BaseBuildtestSuite) TearDownTest(c *C) {
-	os.Setenv("BUILDTEST", "")
-	os.Setenv("BUILDTEST_SOCKET", "")
+func (s *BaseDevserverSuite) TearDownTest(c *C) {
+	os.Setenv("DEVSERVER", "")
+	os.Setenv("DEVSERVER_SOCKET", "")
 
 	cli.Stdin = os.Stdin
 	cli.Stdout = os.Stdout
@@ -77,21 +77,21 @@ func (s *BaseBuildtestSuite) TearDownTest(c *C) {
 	s.BaseTest.TearDownTest(c)
 }
 
-func (s *BaseBuildtestSuite) Stdout() string {
+func (s *BaseDevserverSuite) Stdout() string {
 	return s.stdout.String()
 }
 
-func (s *BaseBuildtestSuite) Stderr() string {
+func (s *BaseDevserverSuite) Stderr() string {
 	return s.stderr.String()
 }
 
-func (s *BaseBuildtestSuite) ResetStdStreams() {
+func (s *BaseDevserverSuite) ResetStdStreams() {
 	s.stdin.Reset()
 	s.stdout.Reset()
 	s.stderr.Reset()
 }
 
-func (s *BaseBuildtestSuite) RedirectClientToTestServer(handler func(http.ResponseWriter, *http.Request)) {
+func (s *BaseDevserverSuite) RedirectClientToTestServer(handler func(http.ResponseWriter, *http.Request)) {
 	server := httptest.NewServer(http.HandlerFunc(handler))
 	s.BaseTest.AddCleanup(func() { server.Close() })
 	s.BaseTest.AddCleanup(cli.FakeClientConfigBaseURL(server.URL))
@@ -126,56 +126,56 @@ func fakeVersion(v string) (restore func()) {
 	return func() { cmd.Version = old }
 }
 
-type BuildtestSuite struct {
-	BaseBuildtestSuite
+type DevserverSuite struct {
+	BaseDevserverSuite
 }
 
-var _ = Suite(&BuildtestSuite{})
+var _ = Suite(&DevserverSuite{})
 
-func (s *BuildtestSuite) TestErrorResult(c *C) {
+func (s *DevserverSuite) TestErrorResult(c *C) {
 	s.RedirectClientToTestServer(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintln(w, `{"type": "error", "result": {"message": "cannot do something"}}`)
 	})
 
-	restore := fakeArgs("buildtest", "changes")
+	restore := fakeArgs("devserver", "changes")
 	defer restore()
 
 	err := cli.RunMain()
 	c.Assert(err, ErrorMatches, `cannot do something`)
 }
 
-func (s *BuildtestSuite) TestRunOptionApplyDefaults(c *C) {
-	os.Setenv("BUILDTEST", "")
-	os.Setenv("BUILDTEST_SOCKET", "")
-	os.Setenv("BUILDTEST_BASEURL", "")
+func (s *DevserverSuite) TestRunOptionApplyDefaults(c *C) {
+	os.Setenv("DEVSERVER", "")
+	os.Setenv("DEVSERVER_SOCKET", "")
+	os.Setenv("DEVSERVER_BASEURL", "")
 	r := cli.WithDefaultRunOptions(nil)
-	c.Assert(r.BuildTestDir, Equals, "/var/lib/buildtest/default")
-	c.Assert(r.ClientConfig.Socket, Equals, "/var/lib/buildtest/default/.buildtest.socket")
+	c.Assert(r.BuildTestDir, Equals, "/var/lib/devserver/default")
+	c.Assert(r.ClientConfig.Socket, Equals, "/var/lib/devserver/default/.devserver.socket")
 	c.Assert(r.ClientConfig.BaseURL, Equals, "")
 
-	os.Setenv("BUILDTEST", "/foo")
+	os.Setenv("DEVSERVER", "/foo")
 	r = cli.WithDefaultRunOptions(nil)
 	c.Assert(r.BuildTestDir, Equals, "/foo")
-	c.Assert(r.ClientConfig.Socket, Equals, "/foo/.buildtest.socket")
+	c.Assert(r.ClientConfig.Socket, Equals, "/foo/.devserver.socket")
 	c.Assert(r.ClientConfig.BaseURL, Equals, "")
 
-	os.Setenv("BUILDTEST", "/bar")
-	os.Setenv("BUILDTEST_SOCKET", "/path/to/socket")
+	os.Setenv("DEVSERVER", "/bar")
+	os.Setenv("DEVSERVER_SOCKET", "/path/to/socket")
 	r = cli.WithDefaultRunOptions(nil)
 	c.Assert(r.BuildTestDir, Equals, "/bar")
 	c.Assert(r.ClientConfig.Socket, Equals, "/path/to/socket")
 	c.Assert(r.ClientConfig.BaseURL, Equals, "")
 
-	os.Setenv("BUILDTEST_BASEURL", "http://localhost:4000")
+	os.Setenv("DEVSERVER_BASEURL", "http://localhost:4000")
 	r = cli.WithDefaultRunOptions(nil)
 	c.Assert(r.ClientConfig.BaseURL, Equals, "http://localhost:4000")
 
-	os.Setenv("BUILDTEST_BASEURL", "https://192.0.2.1:8443")
+	os.Setenv("DEVSERVER_BASEURL", "https://192.0.2.1:8443")
 	r = cli.WithDefaultRunOptions(nil)
 	c.Assert(r.ClientConfig.BaseURL, Equals, "https://192.0.2.1:8443")
 
 	// Explicit ClientConfig.BaseURL should override env var.
-	os.Setenv("BUILDTEST_BASEURL", "http://localhost:4000")
+	os.Setenv("DEVSERVER_BASEURL", "http://localhost:4000")
 	r = cli.WithDefaultRunOptions(&cli.RunOptions{
 		ClientConfig: &client.Config{BaseURL: "https://other:8443"},
 	})

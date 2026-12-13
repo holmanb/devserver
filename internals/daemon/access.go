@@ -29,7 +29,7 @@ type AccessChecker interface {
 // OpenAccess allows all incoming requests over unix domain sockets and
 // HTTP, even without user credentials (or invalid credentials).
 //
-// With the service-management surface removed, all of Buildtest's
+// With the service-management surface removed, all of Devserver's
 // endpoints are open access: the daemon is expected to run on a trusted
 // network.
 type OpenAccess struct{}

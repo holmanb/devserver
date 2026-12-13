@@ -1,6 +1,6 @@
 # Preface
 
-Notes on running the Buildtest daemon as a systemd user service, and on the
+Notes on running the Devserver daemon as a systemd user service, and on the
 `systemd/install.sh` installer. Read this before touching `systemd/user/` or
 the install script.
 
@@ -14,7 +14,7 @@ IMPORTANT: Read the `.kb/agents.md` file.
 - `Type=notify` works because the daemon calls `sd_notify("READY=1")` from the
   main process (`internals/daemon/daemon.go`, `Start`), so the default
   `NotifyAccess=main` suffices. Do not add `NotifyAccess=all`.
-- `Environment=BUILDTEST=%h/...` is valid: systemd expands `%h` in
+- `Environment=DEVSERVER=%h/...` is valid: systemd expands `%h` in
   `Environment=` (via `unit_env_printf`).
 - Restart exit codes: the daemon exits 10 (service failure), 11 (check
   failure), or 42 (wait for socket activation) to ask systemd to restart it
@@ -42,7 +42,7 @@ fails. Socket activation would require wiring `sd_listen_fds` into
 - `--dest-dir <dir>` (or `DEST_DIR`) stages `bin/` + `.config/systemd/user/`
   under a directory for packaging, without touching systemd.
 - `HTTP_ADDR` (default `:8000`) is substituted into the unit's `ExecStart`.
-- `BUILDTEST_BIN` installs a prebuilt binary instead of building.
+- `DEVSERVER_BIN` installs a prebuilt binary instead of building.
 - `systemctl --user` needs a user session bus; over plain ssh or in a
   container it fails, and the script dies with a hint.
 

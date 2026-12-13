@@ -18,7 +18,7 @@ import (
 	"gopkg.in/check.v1"
 )
 
-// BaseTest is a structure used as a base test suite for many of the buildtest
+// BaseTest is a structure used as a base test suite for many of the devserver
 // tests.
 type BaseTest struct {
 	cleanupHandlers []func()

@@ -44,7 +44,7 @@ jobs:
 
     - name: Test
       run: |
-        BUILDTEST_TEST_USER=runner BUILDTEST_TEST_GROUP=runner sudo -E -H "$(which go)" test ./...
+        DEVSERVER_TEST_USER=runner DEVSERVER_TEST_GROUP=runner sudo -E -H "$(which go)" test ./...
 
   format:
     runs-on: ubuntu-latest

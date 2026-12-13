@@ -15,13 +15,13 @@
 package cmd
 
 // ProgramName represents the name of the application binary.
-var ProgramName string = "buildtest"
+var ProgramName string = "devserver"
 
 // DisplayName represents the user-facing name of the application.
-var DisplayName string = "Buildtest"
+var DisplayName string = "Devserver"
 
-// DefaultDir is the Buildtest directory used if $BUILDTEST is not set.
-var DefaultDir string = "/var/lib/buildtest/default"
+// DefaultDir is the Devserver directory used if $DEVSERVER is not set.
+var DefaultDir string = "/var/lib/devserver/default"
 
-// StateFile is the file name of the state file in the buildtest dir.
-var StateFile string = ".buildtest.state"
+// StateFile is the file name of the state file in the devserver dir.
+var StateFile string = ".devserver.state"

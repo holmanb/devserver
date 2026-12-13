@@ -1,4 +1,4 @@
-name: Buildtest snap
+name: Devserver snap
 
 on:
   pull_request:
@@ -26,7 +26,7 @@ jobs:
     # So this job builds the snap locally, and not via LP.
     if: github.event_name == 'pull_request'
     steps:
-      - name: Checkout Buildtest repo
+      - name: Checkout Devserver repo
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7
         with:
           persist-credentials: false
@@ -72,7 +72,7 @@ jobs:
       matrix:
         arch: ["amd64", "arm64", "armhf", "ppc64el", "riscv64", "s390x"]
     steps:
-      - name: Checkout Buildtest repo
+      - name: Checkout Devserver repo
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7
         with:
           persist-credentials: false
@@ -81,12 +81,12 @@ jobs:
       - name: Set LP credentials for remote build
         env:
           LP_CREDENTIALS: ${{ secrets.LP_CREDENTIALS }}
-          BUILDTEST_DEV_MAILING_LIST: ${{ secrets.BUILDTEST_DEV_MAILING_LIST }}
+          DEVSERVER_DEV_MAILING_LIST: ${{ secrets.DEVSERVER_DEV_MAILING_LIST }}
         run: |
           lp_creds_path="$HOME/.local/share/snapcraft/"
           mkdir -p $lp_creds_path
           echo "$LP_CREDENTIALS" > ${lp_creds_path}/launchpad-credentials
-          git config --global user.email "$BUILDTEST_DEV_MAILING_LIST"
+          git config --global user.email "$DEVSERVER_DEV_MAILING_LIST"
           git config --global user.name "buildtest-dev"
 
       - name: Set up Go

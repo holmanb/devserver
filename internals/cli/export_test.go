@@ -91,7 +91,7 @@ func FakeIsStdinTTY(t bool) (restore func()) {
 	}
 }
 
-func BuildtestMain() (exitCode int) {
+func DevserverMain() (exitCode int) {
 	oldOsExit := osExit
 	osExit = func(code int) {
 		panic(&exitStatus{code})
