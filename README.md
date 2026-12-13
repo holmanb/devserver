@@ -10,36 +10,37 @@ attach an interactive terminal and debug it in place.
 Devserver is a stripped-down fork of Canonical's [Pebble] service manager. It
 keeps the daemon core — the HTTP API, changes, and tasks — and drops the
 service-management surface: no services, no plans or layers, no identities,
-notices, checks, or log forwarding. Just `run`, `build`, `test`, `changes`,
-and `tasks`.
+notices, checks, or log forwarding. Just `run`, `snapcraft`, `spread`,
+`changes`, and `tasks`.
 
 ## Commands
 
 | Command      | Purpose                                            |
 | ------------ | -------------------------------------------------- |
 | `run`        | Start the daemon and its HTTP API                  |
-| `build`      | Upload a source directory and build it with snapcraft |
-| `test`       | Run spread tests, against uploaded source or a build |
-| `changes`    | List changes (each build/test run is a change)     |
+| `snapcraft`  | Upload a source directory and build it with snapcraft |
+| `spread`     | Run spread tests, against uploaded source or a snapcraft run |
+| `changes`    | List changes (each snapcraft/spread run is a change) |
 | `tasks`      | Show the tasks within a change                     |
 
-`build` and `test` default their source path to the current directory.
+`snapcraft` and `spread` default their source path to the current
+directory.
 
-`build` options:
+`snapcraft` options:
 
-* `--stream` — stream build output live
+* `--stream` — stream snapcraft output live
 * `--debug` — interactive mode: allocate a PTY on the server, forward stdin and
   signals (e.g. Ctrl-C), and handle terminal resizing, so you can debug a
   failing build as it happens
-* `--timeout` — timeout for the build
-* `--output <file>` — download the built snap after the build completes
+* `--timeout` — timeout for the snapcraft run
+* `--output <file>` — download the built snap after the run completes
 
-`test` options:
+`spread` options:
 
-* `--build` — build the source with snapcraft first, then run the tests in
-  the fresh build's workspace; if the build fails, the tests are skipped
-* `--build-id <id>` — run tests in the workspace of an existing completed
-  build (change ID) instead of uploading source
+* `--snapcraft` — build the source with snapcraft first, then run the tests in
+  the fresh run's workspace; if the build fails, the tests are skipped
+* `--snapcraft-id <id>` — run tests in the workspace of an existing completed
+  snapcraft run (change ID) instead of uploading source
 * `--stream`, `--debug`, `--timeout` — as above (`--timeout` applies to each
   phase when building)
 
@@ -54,19 +55,20 @@ $ DEVSERVER=~/.local/share/devserver/default ./devserver run --http=:8000 -v --c
 Then, from a machine with the source tree, run the client:
 
 ```bash
-$ DEVSERVER_BASEURL=http://arc.local:8000 $HOME/git/devserver/devserver test --build $HOME/git/tako --stream
+$ DEVSERVER_BASEURL=http://arc.local:8000 $HOME/git/devserver/devserver spread --snapcraft $HOME/git/tako --stream
 ```
 
 The client tars up the source directory and uploads it; the daemon then runs:
 
-1. **Build** — `snapcraft` in the uploaded tree. If the build fails, it is
+1. **Snapcraft** — `snapcraft` in the uploaded tree. If the build fails, it is
    retried once after `snapcraft clean`.
-2. **Test** — spread tests in the build's workspace. Skipped if the build failed.
+2. **Spread** — spread tests in the run's workspace. Skipped if the build
+   failed.
 
 The client reports the exit code of each step. The steps can also be run
-separately: `devserver build` produces a snap (fetch it with `--output`), and
-`devserver test --build-id <id>` re-runs the tests against a completed build
-without rebuilding.
+separately: `devserver snapcraft` produces a snap (fetch it with `--output`),
+and `devserver spread --snapcraft-id <id>` re-runs the tests against a
+completed snapcraft run without rebuilding.
 
 ## Running as a systemd user service
 

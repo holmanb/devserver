@@ -58,7 +58,7 @@ var websocketUpgrader = websocket.Upgrader{
 	HandshakeTimeout: handshakeTimeout,
 }
 
-// BuildTestManager manages build and test tasks.
+// BuildTestManager manages snapcraft and spread tasks.
 type BuildTestManager struct {
 	buildTestDir string
 
@@ -69,10 +69,10 @@ type BuildTestManager struct {
 	lastSweep time.Time
 }
 
-// buildTestExecution tracks the execution of a build or test task,
+// buildTestExecution tracks the execution of a snapcraft or spread task,
 // including websocket connections for streaming output.
 type buildTestExecution struct {
-	taskKind string // "build" or "test"
+	taskKind string // "snapcraft" or "spread"
 
 	interactive      bool // whether interactive mode is enabled
 	terminal         bool // whether a PTY should be allocated
@@ -91,28 +91,29 @@ func NewManager(buildTestDir string, runner *state.TaskRunner) *BuildTestManager
 		executions:     make(map[string]*buildTestExecution),
 		executionsCond: sync.NewCond(&sync.Mutex{}),
 	}
-	runner.AddHandler(BuildTaskKind, manager.doBuild, nil)
-	runner.AddHandler(TestTaskKind, manager.doTest, nil)
+	runner.AddHandler(SnapcraftTaskKind, manager.doSnapcraft, nil)
+	runner.AddHandler(SpreadTaskKind, manager.doSpread, nil)
 
 	// Clean up the cached setup after each task completes.
-	runner.AddCleanup(BuildTaskKind, func(task *state.Task, tomb *tomb.Tomb) error {
+	runner.AddCleanup(SnapcraftTaskKind, func(task *state.Task, tomb *tomb.Tomb) error {
 		st := task.State()
 		st.Lock()
 		defer st.Unlock()
-		st.Cache(buildSetupKey{task.ID()}, nil)
+		st.Cache(snapcraftSetupKey{task.ID()}, nil)
 		return nil
 	})
 
-	runner.AddCleanup(TestTaskKind, func(task *state.Task, tomb *tomb.Tomb) error {
+	runner.AddCleanup(SpreadTaskKind, func(task *state.Task, tomb *tomb.Tomb) error {
 		// Remove the temporary directory for this task's change, unless
-		// the test ran in a build's workspace (which the build owns).
+		// the spread run used a snapcraft workspace (which the snapcraft
+		// change owns).
 		st := task.State()
 		st.Lock()
-		setupObj := st.Cached(testSetupKey{task.ID()})
+		setupObj := st.Cached(spreadSetupKey{task.ID()})
 		st.Unlock()
 
-		if setup, ok := setupObj.(*testSetup); ok && setup != nil && setup.BuildID != "" {
-			// Test ran in a build's workspace; the build change owns it.
+		if setup, ok := setupObj.(*spreadSetup); ok && setup != nil && setup.SnapcraftID != "" {
+			// Spread ran in a snapcraft workspace; that change owns it.
 			return nil
 		}
 
@@ -123,7 +124,7 @@ func NewManager(buildTestDir string, runner *state.TaskRunner) *BuildTestManager
 		tempDir := manager.tempDir(change.ID())
 		err := os.RemoveAll(tempDir)
 		if err != nil {
-			logger.Noticef("Cannot remove test temp dir %q: %v", tempDir, err)
+			logger.Noticef("Cannot remove spread temp dir %q: %v", tempDir, err)
 		}
 		return nil
 	})

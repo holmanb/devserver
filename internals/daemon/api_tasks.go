@@ -44,7 +44,7 @@ func v1GetTaskWebsocket(c *Command, req *http.Request, _ *UserState) Response {
 
 	var connect websocketConnectFunc
 	switch task.Kind() {
-	case buildteststate.BuildTaskKind, buildteststate.TestTaskKind:
+	case buildteststate.SnapcraftTaskKind, buildteststate.SpreadTaskKind:
 		buildTestMgr := c.d.overlord.BuildTestManager()
 		connect = buildTestMgr.Connect
 	default:

@@ -86,13 +86,13 @@ func buildJobRequest(c *C, path string, metadata any, tarballData []byte) (*http
 	return req, body
 }
 
-func (s *apiSuite) TestPostBuildBadContentType(c *C) {
-	req, err := http.NewRequest("POST", "/v1/builds", bytes.NewBufferString("data"))
+func (s *apiSuite) TestPostSnapcraftBadContentType(c *C) {
+	req, err := http.NewRequest("POST", "/v1/snapcraft", bytes.NewBufferString("data"))
 	c.Assert(err, IsNil)
 	req.Header.Set("Content-Type", "application/json")
 
 	rec := httptest.NewRecorder()
-	handler := v1PostBuild(apiCmd("/v1/builds"), req, nil)
+	handler := v1PostSnapcraft(apiCmd("/v1/snapcraft"), req, nil)
 	handler.ServeHTTP(rec, req)
 
 	c.Check(rec.Code, Equals, http.StatusBadRequest)
@@ -104,13 +104,13 @@ func (s *apiSuite) TestPostBuildBadContentType(c *C) {
 	c.Check(result["message"], Matches, "must use multipart/form-data.*")
 }
 
-func (s *apiSuite) TestPostBuildInvalidBoundary(c *C) {
-	req, err := http.NewRequest("POST", "/v1/builds", bytes.NewBufferString("data"))
+func (s *apiSuite) TestPostSnapcraftInvalidBoundary(c *C) {
+	req, err := http.NewRequest("POST", "/v1/snapcraft", bytes.NewBufferString("data"))
 	c.Assert(err, IsNil)
 	req.Header.Set("Content-Type", "multipart/form-data; boundary=short")
 
 	rec := httptest.NewRecorder()
-	handler := v1PostBuild(apiCmd("/v1/builds"), req, nil)
+	handler := v1PostSnapcraft(apiCmd("/v1/snapcraft"), req, nil)
 	handler.ServeHTTP(rec, req)
 
 	c.Check(rec.Code, Equals, http.StatusBadRequest)
@@ -122,7 +122,7 @@ func (s *apiSuite) TestPostBuildInvalidBoundary(c *C) {
 	c.Check(result["message"], Matches, "invalid boundary.*")
 }
 
-func (s *apiSuite) TestPostBuildMissingMetadata(c *C) {
+func (s *apiSuite) TestPostSnapcraftMissingMetadata(c *C) {
 	body := &bytes.Buffer{}
 	mw := multipart.NewWriter(body)
 	// Only write a source part, no metadata part.
@@ -135,18 +135,18 @@ func (s *apiSuite) TestPostBuildMissingMetadata(c *C) {
 	c.Assert(err, IsNil)
 	mw.Close()
 
-	req, err := http.NewRequest("POST", "/v1/builds", body)
+	req, err := http.NewRequest("POST", "/v1/snapcraft", body)
 	c.Assert(err, IsNil)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 
 	rec := httptest.NewRecorder()
-	handler := v1PostBuild(apiCmd("/v1/builds"), req, nil)
+	handler := v1PostSnapcraft(apiCmd("/v1/snapcraft"), req, nil)
 	handler.ServeHTTP(rec, req)
 
 	c.Check(rec.Code, Equals, http.StatusBadRequest)
 }
 
-func (s *apiSuite) TestPostBuildMissingSource(c *C) {
+func (s *apiSuite) TestPostSnapcraftMissingSource(c *C) {
 	body := &bytes.Buffer{}
 	mw := multipart.NewWriter(body)
 
@@ -160,23 +160,23 @@ func (s *apiSuite) TestPostBuildMissingSource(c *C) {
 	c.Assert(err, IsNil)
 	mw.Close()
 
-	req, err := http.NewRequest("POST", "/v1/builds", body)
+	req, err := http.NewRequest("POST", "/v1/snapcraft", body)
 	c.Assert(err, IsNil)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 
 	rec := httptest.NewRecorder()
-	handler := v1PostBuild(apiCmd("/v1/builds"), req, nil)
+	handler := v1PostSnapcraft(apiCmd("/v1/snapcraft"), req, nil)
 	handler.ServeHTTP(rec, req)
 
 	c.Check(rec.Code, Equals, http.StatusBadRequest)
 }
 
-func (s *apiSuite) TestPostBuildInvalidTimeout(c *C) {
+func (s *apiSuite) TestPostSnapcraftInvalidTimeout(c *C) {
 	tarballData := createTestTarballData(c, map[string]string{"hello.txt": "hello"})
-	req, _ := buildJobRequest(c, "/v1/builds", &jobMetadata{Timeout: "not-a-duration"}, tarballData)
+	req, _ := buildJobRequest(c, "/v1/snapcraft", &jobMetadata{Timeout: "not-a-duration"}, tarballData)
 
 	rec := httptest.NewRecorder()
-	handler := v1PostBuild(apiCmd("/v1/builds"), req, nil)
+	handler := v1PostSnapcraft(apiCmd("/v1/snapcraft"), req, nil)
 	handler.ServeHTTP(rec, req)
 
 	c.Check(rec.Code, Equals, http.StatusBadRequest)
@@ -188,18 +188,18 @@ func (s *apiSuite) TestPostBuildInvalidTimeout(c *C) {
 	c.Check(result["message"], Matches, "invalid timeout.*")
 }
 
-func (s *apiSuite) TestPostBuildSuccess(c *C) {
+func (s *apiSuite) TestPostSnapcraftSuccess(c *C) {
 	d := s.daemon(c)
 	s.startOverlord()
 
 	tarballData := createTestTarballData(c, map[string]string{"hello.txt": "hello"})
-	req, _ := buildJobRequest(c, "/v1/builds", &jobMetadata{}, tarballData)
+	req, _ := buildJobRequest(c, "/v1/snapcraft", &jobMetadata{}, tarballData)
 
-	cmd := apiCmd("/v1/builds")
+	cmd := apiCmd("/v1/snapcraft")
 	cmd.d = d
 
 	rec := httptest.NewRecorder()
-	handler := v1PostBuild(cmd, req, nil)
+	handler := v1PostSnapcraft(cmd, req, nil)
 	handler.ServeHTTP(rec, req)
 
 	c.Check(rec.Code, Equals, http.StatusAccepted)
@@ -215,34 +215,34 @@ func (s *apiSuite) TestPostBuildSuccess(c *C) {
 	st.Lock()
 	chg := st.Change(rsp.Change)
 	c.Assert(chg, NotNil)
-	c.Check(chg.Kind(), Equals, "build")
+	c.Check(chg.Kind(), Equals, "snapcraft")
 	st.Unlock()
 }
 
-func (s *apiSuite) TestPostBuildWithTimeout(c *C) {
+func (s *apiSuite) TestPostSnapcraftWithTimeout(c *C) {
 	d := s.daemon(c)
 	s.startOverlord()
 
 	tarballData := createTestTarballData(c, map[string]string{"hello.txt": "hello"})
-	req, _ := buildJobRequest(c, "/v1/builds", &jobMetadata{Timeout: "5m"}, tarballData)
+	req, _ := buildJobRequest(c, "/v1/snapcraft", &jobMetadata{Timeout: "5m"}, tarballData)
 
-	cmd := apiCmd("/v1/builds")
+	cmd := apiCmd("/v1/snapcraft")
 	cmd.d = d
 
 	rec := httptest.NewRecorder()
-	handler := v1PostBuild(cmd, req, nil)
+	handler := v1PostSnapcraft(cmd, req, nil)
 	handler.ServeHTTP(rec, req)
 
 	c.Check(rec.Code, Equals, http.StatusAccepted)
 }
 
-func (s *apiSuite) TestPostTestBadContentType(c *C) {
-	req, err := http.NewRequest("POST", "/v1/tests", bytes.NewBufferString("data"))
+func (s *apiSuite) TestPostSpreadBadContentType(c *C) {
+	req, err := http.NewRequest("POST", "/v1/spread", bytes.NewBufferString("data"))
 	c.Assert(err, IsNil)
 	req.Header.Set("Content-Type", "text/plain")
 
 	rec := httptest.NewRecorder()
-	handler := v1PostTest(apiCmd("/v1/tests"), req, nil)
+	handler := v1PostSpread(apiCmd("/v1/spread"), req, nil)
 	handler.ServeHTTP(rec, req)
 
 	c.Check(rec.Code, Equals, http.StatusBadRequest)
@@ -254,112 +254,112 @@ func (s *apiSuite) TestPostTestBadContentType(c *C) {
 	c.Check(result["message"], Matches, "must use multipart/form-data or application/json.*")
 }
 
-func (s *apiSuite) TestPostTestRefUnknownBuild(c *C) {
+func (s *apiSuite) TestPostSpreadRefUnknownBuild(c *C) {
 	d := s.daemon(c)
 	s.startOverlord()
 
 	body := bytes.NewBufferString(`{"build": "1234"}`)
-	req, err := http.NewRequest("POST", "/v1/tests", body)
+	req, err := http.NewRequest("POST", "/v1/spread", body)
 	c.Assert(err, IsNil)
 	req.Header.Set("Content-Type", "application/json")
 
-	cmd := apiCmd("/v1/tests")
+	cmd := apiCmd("/v1/spread")
 	cmd.d = d
 
 	rec := httptest.NewRecorder()
-	handler := v1PostTest(cmd, req, nil)
+	handler := v1PostSpread(cmd, req, nil)
 	handler.ServeHTTP(rec, req)
 
 	c.Check(rec.Code, Equals, http.StatusNotFound)
 }
 
-func (s *apiSuite) TestPostTestRefNotDone(c *C) {
+func (s *apiSuite) TestPostSpreadRefNotDone(c *C) {
 	d := s.daemon(c)
 	s.startOverlord()
 
-	// Create a build change directly in state, in DoStatus.
+	// Create a snapcraft change directly in state, in DoStatus.
 	st := d.overlord.State()
 	st.Lock()
-	ts, err := buildteststate.Build(st, &buildteststate.BuildArgs{SourceTarball: "/dev/null"})
+	ts, err := buildteststate.Snapcraft(st, &buildteststate.SnapcraftArgs{SourceTarball: "/dev/null"})
 	c.Assert(err, IsNil)
-	chg := st.NewChange("build", "Build source with snapcraft")
+	chg := st.NewChange("snapcraft", "Build source with snapcraft")
 	chg.AddAll(ts)
 	st.Unlock()
 
 	body := bytes.NewBufferString(`{"build": "` + chg.ID() + `"}`)
-	req, err := http.NewRequest("POST", "/v1/tests", body)
+	req, err := http.NewRequest("POST", "/v1/spread", body)
 	c.Assert(err, IsNil)
 	req.Header.Set("Content-Type", "application/json")
 
-	cmd := apiCmd("/v1/tests")
+	cmd := apiCmd("/v1/spread")
 	cmd.d = d
 
 	rec := httptest.NewRecorder()
-	handler := v1PostTest(cmd, req, nil)
+	handler := v1PostSpread(cmd, req, nil)
 	handler.ServeHTTP(rec, req)
 
 	c.Check(rec.Code, Equals, http.StatusConflict)
 }
 
-func (s *apiSuite) TestPostTestRefNotABuild(c *C) {
+func (s *apiSuite) TestPostSpreadRefNotABuild(c *C) {
 	d := s.daemon(c)
 	s.startOverlord()
 
-	// Create a test change directly in state (kind "test", not "build").
+	// Create a spread change directly in state (kind "spread", not "snapcraft").
 	st := d.overlord.State()
 	st.Lock()
-	ts, err := buildteststate.Test(st, &buildteststate.TestArgs{BuildID: "nonexistent"})
+	ts, err := buildteststate.Spread(st, &buildteststate.SpreadArgs{SnapcraftID: "nonexistent"})
 	c.Assert(err, IsNil)
-	chg := st.NewChange("test", "Run spread tests")
+	chg := st.NewChange("spread", "Run spread tests")
 	chg.AddAll(ts)
 	st.Unlock()
 
 	body := bytes.NewBufferString(`{"build": "` + chg.ID() + `"}`)
-	req, err := http.NewRequest("POST", "/v1/tests", body)
+	req, err := http.NewRequest("POST", "/v1/spread", body)
 	c.Assert(err, IsNil)
 	req.Header.Set("Content-Type", "application/json")
 
-	cmd := apiCmd("/v1/tests")
+	cmd := apiCmd("/v1/spread")
 	cmd.d = d
 
 	rec := httptest.NewRecorder()
-	handler := v1PostTest(cmd, req, nil)
+	handler := v1PostSpread(cmd, req, nil)
 	handler.ServeHTTP(rec, req)
 
 	c.Check(rec.Code, Equals, http.StatusBadRequest)
 }
 
-func (s *apiSuite) TestPostTestMissingBuildField(c *C) {
+func (s *apiSuite) TestPostSpreadMissingBuildField(c *C) {
 	d := s.daemon(c)
 	s.startOverlord()
 
 	body := bytes.NewBufferString(`{}`)
-	req, err := http.NewRequest("POST", "/v1/tests", body)
+	req, err := http.NewRequest("POST", "/v1/spread", body)
 	c.Assert(err, IsNil)
 	req.Header.Set("Content-Type", "application/json")
 
-	cmd := apiCmd("/v1/tests")
+	cmd := apiCmd("/v1/spread")
 	cmd.d = d
 
 	rec := httptest.NewRecorder()
-	handler := v1PostTest(cmd, req, nil)
+	handler := v1PostSpread(cmd, req, nil)
 	handler.ServeHTTP(rec, req)
 
 	c.Check(rec.Code, Equals, http.StatusBadRequest)
 }
 
-func (s *apiSuite) TestPostTestSourceSuccess(c *C) {
+func (s *apiSuite) TestPostSpreadSourceSuccess(c *C) {
 	d := s.daemon(c)
 	s.startOverlord()
 
 	tarballData := createTestTarballData(c, map[string]string{"hello.txt": "hello"})
-	req, _ := buildJobRequest(c, "/v1/tests", &jobMetadata{}, tarballData)
+	req, _ := buildJobRequest(c, "/v1/spread", &jobMetadata{}, tarballData)
 
-	cmd := apiCmd("/v1/tests")
+	cmd := apiCmd("/v1/spread")
 	cmd.d = d
 
 	rec := httptest.NewRecorder()
-	handler := v1PostTest(cmd, req, nil)
+	handler := v1PostSpread(cmd, req, nil)
 	handler.ServeHTTP(rec, req)
 
 	c.Check(rec.Code, Equals, http.StatusAccepted)
@@ -375,64 +375,64 @@ func (s *apiSuite) TestPostTestSourceSuccess(c *C) {
 	st.Lock()
 	chg := st.Change(rsp.Change)
 	c.Assert(chg, NotNil)
-	c.Check(chg.Kind(), Equals, "test")
+	c.Check(chg.Kind(), Equals, "spread")
 	st.Unlock()
 }
 
-func (s *apiSuite) TestGetBuildSnapNotFound(c *C) {
+func (s *apiSuite) TestGetSnapcraftSnapNotFound(c *C) {
 	d := s.daemon(c)
 
-	req, err := http.NewRequest("GET", "/v1/builds/1234/snap", nil)
+	req, err := http.NewRequest("GET", "/v1/snapcraft/1234/snap", nil)
 	c.Assert(err, IsNil)
 
-	cmd := apiCmd("/v1/builds/{id}/snap")
+	cmd := apiCmd("/v1/snapcraft/{id}/snap")
 	cmd.d = d
 	s.vars = map[string]string{"id": "1234"}
 
 	rec := httptest.NewRecorder()
-	handler := v1GetBuildSnap(cmd, req, nil)
+	handler := v1GetSnapcraftSnap(cmd, req, nil)
 	handler.ServeHTTP(rec, req)
 
 	c.Check(rec.Code, Equals, http.StatusNotFound)
 }
 
-func (s *apiSuite) TestGetBuildSnapNotABuild(c *C) {
+func (s *apiSuite) TestGetSnapcraftSnapNotABuild(c *C) {
 	d := s.daemon(c)
 
-	// Create a test change directly in state.
+	// Create a spread change directly in state.
 	st := d.overlord.State()
 	st.Lock()
-	ts, err := buildteststate.Test(st, &buildteststate.TestArgs{BuildID: "nonexistent"})
+	ts, err := buildteststate.Spread(st, &buildteststate.SpreadArgs{SnapcraftID: "nonexistent"})
 	c.Assert(err, IsNil)
-	chg := st.NewChange("test", "Run spread tests")
+	chg := st.NewChange("spread", "Run spread tests")
 	chg.AddAll(ts)
 	st.Unlock()
 
 	req, err := http.NewRequest("GET", "/v1/builds/"+chg.ID()+"/snap", nil)
 	c.Assert(err, IsNil)
 
-	cmd := apiCmd("/v1/builds/{id}/snap")
+	cmd := apiCmd("/v1/snapcraft/{id}/snap")
 	cmd.d = d
 	s.vars = map[string]string{"id": chg.ID()}
 
 	rec := httptest.NewRecorder()
-	handler := v1GetBuildSnap(cmd, req, nil)
+	handler := v1GetSnapcraftSnap(cmd, req, nil)
 	handler.ServeHTTP(rec, req)
 
 	c.Check(rec.Code, Equals, http.StatusBadRequest)
 }
 
-func (s *apiSuite) TestGetBuildSnapNoArtifact(c *C) {
+func (s *apiSuite) TestGetSnapcraftSnapNoArtifact(c *C) {
 	d := s.daemon(c)
 	s.startOverlord()
 
-	// Create a build change directly in state, marked done with no
+	// Create a snapcraft change directly in state, marked done with no
 	// snap-path in api-data.
 	st := d.overlord.State()
 	st.Lock()
-	ts, err := buildteststate.Build(st, &buildteststate.BuildArgs{SourceTarball: "/dev/null"})
+	ts, err := buildteststate.Snapcraft(st, &buildteststate.SnapcraftArgs{SourceTarball: "/dev/null"})
 	c.Assert(err, IsNil)
-	chg := st.NewChange("build", "Build source with snapcraft")
+	chg := st.NewChange("snapcraft", "Build source with snapcraft")
 	chg.AddAll(ts)
 	for _, t := range chg.Tasks() {
 		t.Set("api-data", map[string]any{"exit-code": 0})
@@ -444,12 +444,12 @@ func (s *apiSuite) TestGetBuildSnapNoArtifact(c *C) {
 	req, err := http.NewRequest("GET", "/v1/builds/"+chg.ID()+"/snap", nil)
 	c.Assert(err, IsNil)
 
-	cmd := apiCmd("/v1/builds/{id}/snap")
+	cmd := apiCmd("/v1/snapcraft/{id}/snap")
 	cmd.d = d
 	s.vars = map[string]string{"id": chg.ID()}
 
 	rec := httptest.NewRecorder()
-	handler := v1GetBuildSnap(cmd, req, nil)
+	handler := v1GetSnapcraftSnap(cmd, req, nil)
 	handler.ServeHTTP(rec, req)
 
 	c.Check(rec.Code, Equals, http.StatusNotFound)

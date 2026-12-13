@@ -49,38 +49,38 @@ func (s *handlersSuite) TearDownTest(c *C) {
 
 // createBuildChange is a helper that creates a build change with a single
 // build task, and returns the build task.
-func (s *handlersSuite) createBuildChange(c *C, args *buildteststate.BuildArgs) *state.Task {
+func (s *handlersSuite) createSnapcraftChange(c *C, args *buildteststate.SnapcraftArgs) *state.Task {
 	s.st.Lock()
 	defer s.st.Unlock()
 
-	ts, err := buildteststate.Build(s.st, args)
+	ts, err := buildteststate.Snapcraft(s.st, args)
 	c.Assert(err, IsNil)
 	buildTask := ts.Tasks()[0]
 
-	chg := s.st.NewChange("build", "Build source with snapcraft")
+	chg := s.st.NewChange("snapcraft", "Build source with snapcraft")
 	chg.AddAll(ts)
 	return buildTask
 }
 
 // createTestChange is a helper that creates a test change with a single
 // test task, and returns the test task.
-func (s *handlersSuite) createTestChange(c *C, args *buildteststate.TestArgs) *state.Task {
+func (s *handlersSuite) createSpreadChange(c *C, args *buildteststate.SpreadArgs) *state.Task {
 	s.st.Lock()
 	defer s.st.Unlock()
 
-	ts, err := buildteststate.Test(s.st, args)
+	ts, err := buildteststate.Spread(s.st, args)
 	c.Assert(err, IsNil)
 	testTask := ts.Tasks()[0]
 
-	chg := s.st.NewChange("test", "Run spread tests")
+	chg := s.st.NewChange("spread", "Run spread tests")
 	chg.AddAll(ts)
 	return testTask
 }
 
-func (s *handlersSuite) TestDoBuildNoSetup(c *C) {
+func (s *handlersSuite) TestDoSnapcraftNoSetup(c *C) {
 	s.st.Lock()
-	task := s.st.NewTask(buildteststate.BuildTaskKind, "Build source with snapcraft")
-	chg := s.st.NewChange("build", "Build source with snapcraft")
+	task := s.st.NewTask(buildteststate.SnapcraftTaskKind, "Build source with snapcraft")
+	chg := s.st.NewChange("snapcraft", "Build source with snapcraft")
 	chg.AddTask(task)
 	s.st.Unlock()
 
@@ -89,7 +89,7 @@ func (s *handlersSuite) TestDoBuildNoSetup(c *C) {
 	c.Check(err, IsNil)
 }
 
-func (s *handlersSuite) TestDoBuildSuccess(c *C) {
+func (s *handlersSuite) TestDoSnapcraftSuccess(c *C) {
 	restore := buildteststate.FakeRunCommand(func(name, dir string, timeout time.Duration, tomb *tomb.Tomb) (int, string, string, error) {
 		c.Check(name, Equals, "snapcraft")
 		c.Check(dir, Not(Equals), "")
@@ -100,7 +100,7 @@ func (s *handlersSuite) TestDoBuildSuccess(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
+	buildTask := s.createSnapcraftChange(c, &buildteststate.SnapcraftArgs{
 		SourceTarball: tarballPath,
 	})
 
@@ -118,7 +118,7 @@ func (s *handlersSuite) TestDoBuildSuccess(c *C) {
 	s.st.Unlock()
 }
 
-func (s *handlersSuite) TestDoBuildFailure(c *C) {
+func (s *handlersSuite) TestDoSnapcraftFailure(c *C) {
 	callCount := 0
 	restore := buildteststate.FakeRunCommand(func(name, dir string, timeout time.Duration, tomb *tomb.Tomb) (int, string, string, error) {
 		callCount++
@@ -134,7 +134,7 @@ func (s *handlersSuite) TestDoBuildFailure(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
+	buildTask := s.createSnapcraftChange(c, &buildteststate.SnapcraftArgs{
 		SourceTarball: tarballPath,
 	})
 
@@ -157,7 +157,7 @@ func (s *handlersSuite) TestDoBuildFailure(c *C) {
 	c.Check(callCount, Equals, 2)
 }
 
-func (s *handlersSuite) TestDoBuildTimeout(c *C) {
+func (s *handlersSuite) TestDoSnapcraftTimeout(c *C) {
 	restore := buildteststate.FakeRunCommand(func(name, dir string, timeout time.Duration, tomb *tomb.Tomb) (int, string, string, error) {
 		return -1, "", "", fmt.Errorf("snapcraft timed out after %v", timeout)
 	})
@@ -166,7 +166,7 @@ func (s *handlersSuite) TestDoBuildTimeout(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
+	buildTask := s.createSnapcraftChange(c, &buildteststate.SnapcraftArgs{
 		SourceTarball: tarballPath,
 		Timeout:       5 * time.Minute,
 	})
@@ -175,7 +175,7 @@ func (s *handlersSuite) TestDoBuildTimeout(c *C) {
 	c.Check(err, ErrorMatches, "cannot run snapcraft: snapcraft timed out.*")
 }
 
-func (s *handlersSuite) TestDoTestSuccess(c *C) {
+func (s *handlersSuite) TestDoSpreadSuccess(c *C) {
 	restore := buildteststate.FakeRunCommand(func(name, dir string, timeout time.Duration, tomb *tomb.Tomb) (int, string, string, error) {
 		if name == "snapcraft" {
 			return 0, "build output", "build stderr", nil
@@ -188,7 +188,7 @@ func (s *handlersSuite) TestDoTestSuccess(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	testTask := s.createTestChange(c, &buildteststate.TestArgs{
+	testTask := s.createSpreadChange(c, &buildteststate.SpreadArgs{
 		SourceTarball: tarballPath,
 	})
 
@@ -206,7 +206,7 @@ func (s *handlersSuite) TestDoTestSuccess(c *C) {
 	s.st.Unlock()
 }
 
-func (s *handlersSuite) TestDoTestFailure(c *C) {
+func (s *handlersSuite) TestDoSpreadFailure(c *C) {
 	restore := buildteststate.FakeRunCommand(func(name, dir string, timeout time.Duration, tomb *tomb.Tomb) (int, string, string, error) {
 		if name == "snapcraft" {
 			return 0, "build output", "build stderr", nil
@@ -218,7 +218,7 @@ func (s *handlersSuite) TestDoTestFailure(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	testTask := s.createTestChange(c, &buildteststate.TestArgs{
+	testTask := s.createSpreadChange(c, &buildteststate.SpreadArgs{
 		SourceTarball: tarballPath,
 	})
 
@@ -237,7 +237,7 @@ func (s *handlersSuite) TestDoTestFailure(c *C) {
 	s.st.Unlock()
 }
 
-func (s *handlersSuite) TestDoBuildRetrySuccess(c *C) {
+func (s *handlersSuite) TestDoSnapcraftRetrySuccess(c *C) {
 	// First snapcraft call fails, second succeeds after clean.
 	callCount := 0
 	restore := buildteststate.FakeRunCommand(func(name, dir string, timeout time.Duration, tomb *tomb.Tomb) (int, string, string, error) {
@@ -257,7 +257,7 @@ func (s *handlersSuite) TestDoBuildRetrySuccess(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
+	buildTask := s.createSnapcraftChange(c, &buildteststate.SnapcraftArgs{
 		SourceTarball: tarballPath,
 	})
 
@@ -278,7 +278,7 @@ func (s *handlersSuite) TestDoBuildRetrySuccess(c *C) {
 	s.st.Unlock()
 }
 
-func (s *handlersSuite) TestDoBuildRetryExhausted(c *C) {
+func (s *handlersSuite) TestDoSnapcraftRetryExhausted(c *C) {
 	// Both snapcraft calls fail — max retries reached.
 	callCount := 0
 	restore := buildteststate.FakeRunCommand(func(name, dir string, timeout time.Duration, tomb *tomb.Tomb) (int, string, string, error) {
@@ -298,7 +298,7 @@ func (s *handlersSuite) TestDoBuildRetryExhausted(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
+	buildTask := s.createSnapcraftChange(c, &buildteststate.SnapcraftArgs{
 		SourceTarball: tarballPath,
 	})
 
@@ -318,7 +318,7 @@ func (s *handlersSuite) TestDoBuildRetryExhausted(c *C) {
 	s.st.Unlock()
 }
 
-func (s *handlersSuite) TestDoBuildCleanCommandFailure(c *C) {
+func (s *handlersSuite) TestDoSnapcraftCleanCommandFailure(c *C) {
 	// Clean command fails, but retry still attempted and succeeds.
 	callCount := 0
 	restore := buildteststate.FakeRunCommand(func(name, dir string, timeout time.Duration, tomb *tomb.Tomb) (int, string, string, error) {
@@ -338,7 +338,7 @@ func (s *handlersSuite) TestDoBuildCleanCommandFailure(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
+	buildTask := s.createSnapcraftChange(c, &buildteststate.SnapcraftArgs{
 		SourceTarball: tarballPath,
 	})
 
@@ -355,7 +355,7 @@ func (s *handlersSuite) TestDoBuildCleanCommandFailure(c *C) {
 	s.st.Unlock()
 }
 
-func (s *handlersSuite) TestDoBuildNoRetryOnRunCommandError(c *C) {
+func (s *handlersSuite) TestDoSnapcraftNoRetryOnRunCommandError(c *C) {
 	// If runCommandStreaming itself returns an error (not just non-zero exit),
 	// we don't retry — it's an infrastructure error.
 	restore := buildteststate.FakeRunCommand(func(name, dir string, timeout time.Duration, tomb *tomb.Tomb) (int, string, string, error) {
@@ -366,7 +366,7 @@ func (s *handlersSuite) TestDoBuildNoRetryOnRunCommandError(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
+	buildTask := s.createSnapcraftChange(c, &buildteststate.SnapcraftArgs{
 		SourceTarball: tarballPath,
 	})
 
@@ -374,8 +374,8 @@ func (s *handlersSuite) TestDoBuildNoRetryOnRunCommandError(c *C) {
 	c.Check(err, ErrorMatches, "cannot run snapcraft:.*")
 }
 
-func (s *handlersSuite) TestMaxBuildRetries(c *C) {
-	c.Check(buildteststate.MaxBuildRetries, Equals, 1)
+func (s *handlersSuite) TestMaxSnapcraftRetries(c *C) {
+	c.Check(buildteststate.MaxSnapcraftRetries, Equals, 1)
 }
 
 func (s *handlersSuite) TestInteractiveWebsocketIDs(c *C) {
@@ -384,7 +384,7 @@ func (s *handlersSuite) TestInteractiveWebsocketIDs(c *C) {
 	c.Check(buildteststate.WsControlExport, Equals, "control")
 }
 
-func (s *handlersSuite) TestDoBuildInteractiveUsesStdioWebsockets(c *C) {
+func (s *handlersSuite) TestDoSnapcraftInteractiveUsesStdioWebsockets(c *C) {
 	restore := buildteststate.FakeRunCommand(func(name, dir string, timeout time.Duration, tomb *tomb.Tomb) (int, string, string, error) {
 		c.Check(name, Equals, "snapcraft")
 		return 0, "build output", "build stderr", nil
@@ -394,11 +394,11 @@ func (s *handlersSuite) TestDoBuildInteractiveUsesStdioWebsockets(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	// Create a build-test with interactive mode enabled.
+	// Create a snapcraft run with interactive mode enabled.
 	// Note: We can't actually run the handler in interactive mode
 	// without websocket connections, so we just verify the setup
 	// is created correctly with the interactive/terminal flags.
-	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
+	buildTask := s.createSnapcraftChange(c, &buildteststate.SnapcraftArgs{
 		SourceTarball: tarballPath,
 		Interactive:   true,
 		Terminal:      true,
@@ -406,16 +406,16 @@ func (s *handlersSuite) TestDoBuildInteractiveUsesStdioWebsockets(c *C) {
 
 	// Verify the setup has interactive and terminal flags.
 	s.st.Lock()
-	setupObj := s.st.Cached(buildteststate.NewBuildSetupKey(buildTask.ID()))
+	setupObj := s.st.Cached(buildteststate.NewSnapcraftSetupKey(buildTask.ID()))
 	c.Assert(setupObj, NotNil)
-	setup, ok := setupObj.(*buildteststate.BuildSetupForTest)
+	setup, ok := setupObj.(*buildteststate.SnapcraftSetupForTest)
 	c.Assert(ok, Equals, true)
 	c.Check(setup.Interactive, Equals, true)
 	c.Check(setup.Terminal, Equals, true)
 	s.st.Unlock()
 }
 
-func (s *handlersSuite) TestDoTestInteractiveUsesStdioWebsockets(c *C) {
+func (s *handlersSuite) TestDoSpreadInteractiveUsesStdioWebsockets(c *C) {
 	restore := buildteststate.FakeRunCommand(func(name, dir string, timeout time.Duration, tomb *tomb.Tomb) (int, string, string, error) {
 		if name == "snapcraft" {
 			return 0, "build output", "build stderr", nil
@@ -428,8 +428,8 @@ func (s *handlersSuite) TestDoTestInteractiveUsesStdioWebsockets(c *C) {
 	buildTestDir := c.MkDir()
 	tarballPath := createMinimalTarball(c, buildTestDir)
 
-	// Create a build-test with interactive mode enabled but no terminal.
-	buildTask := s.createBuildChange(c, &buildteststate.BuildArgs{
+	// Create a snapcraft run with interactive mode enabled but no terminal.
+	buildTask := s.createSnapcraftChange(c, &buildteststate.SnapcraftArgs{
 		SourceTarball: tarballPath,
 		Interactive:   true,
 		Terminal:      false,
@@ -437,9 +437,9 @@ func (s *handlersSuite) TestDoTestInteractiveUsesStdioWebsockets(c *C) {
 
 	// Verify the setup has interactive=true and terminal=false.
 	s.st.Lock()
-	setupObj := s.st.Cached(buildteststate.NewBuildSetupKey(buildTask.ID()))
+	setupObj := s.st.Cached(buildteststate.NewSnapcraftSetupKey(buildTask.ID()))
 	c.Assert(setupObj, NotNil)
-	setup, ok := setupObj.(*buildteststate.BuildSetupForTest)
+	setup, ok := setupObj.(*buildteststate.SnapcraftSetupForTest)
 	c.Assert(ok, Equals, true)
 	c.Check(setup.Interactive, Equals, true)
 	c.Check(setup.Terminal, Equals, false)

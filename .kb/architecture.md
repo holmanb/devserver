@@ -1,8 +1,8 @@
 # Preface
 
-Big-picture map of Devserver: package layering, the end-to-end build-test
-flow, state handling, and version/test mechanics. Read this before diving
-into any subsystem.
+Big-picture map of Devserver: package layering, the end-to-end
+snapcraft/spread flow, state handling, and version/test mechanics. Read
+this before diving into any subsystem.
 
 IMPORTANT: Read the `.kb/agents.md` file.
 
@@ -20,30 +20,30 @@ IMPORTANT: Read the `.kb/agents.md` file.
 - `internals/overlord/state` - persistent state (changes/tasks) in
   `$DEVSERVER/.devserver.state`.
 
-## Build/test pipeline
+## Snapcraft/spread pipeline
 
-Build and test are separate primitives whose data flow composes: a
-build's output (its workspace) is a test's input.
+Snapcraft and spread are separate primitives whose data flow composes:
+a snapcraft run's output (its workspace) is a spread run's input.
 
 1. The client tars the source directory and POSTs multipart to
-   `/v1/builds` (parts: `request` JSON metadata, `source` tarball), or to
-   `/v1/tests` for a standalone test.
+   `/v1/snapcraft` (parts: `request` JSON metadata, `source` tarball), or to
+   `/v1/spread` for a standalone spread run.
 2. The daemon saves the tarball under `$DEVSERVER/build-test/` and creates
-   a change of kind `build` (or `test`) with a single task of the same
+   a change of kind `snapcraft` (or `spread`) with a single task of the same
    kind. One task per change.
-3. The build task extracts the tarball into
+3. The snapcraft task extracts the tarball into
    `$DEVSERVER/build-test/<change-id>/` and runs `snapcraft` there,
    retrying once after `snapcraft clean` on failure. The snap artifact
    stays in the workspace (api-data: `snap-path`, `snap-size`) until the
    retention sweep removes it.
-4. A test either uploads its own source (multipart) or references a
-   completed build (`POST /v1/tests {"build": "<id>"}`, 409 if the
-   build is not done) and runs `spread` in the build's workspace.
+4. A spread run either uploads its own source (multipart) or references a
+   completed snapcraft run (`POST /v1/spread {"build": "<id>"}`, 409 if
+   the run is not done) and runs `spread` in its workspace.
 5. Results (`stdout`, `stderr`, `exit-code`) land in the task's
    `api-data`; the client reads them back via the changes/tasks endpoints.
-6. `test --build` is CLI sugar: it chains build -> wait -> test-against-
-   build client-side. There is no `/v1/build-test` endpoint and no
-   `build-test` command.
+6. `spread --snapcraft` is CLI sugar: it chains snapcraft -> wait ->
+   spread-against-the-run client-side. There is no `/v1/build-test`
+   endpoint and no `build-test` command.
 
 Details: `internals/overlord/buildteststate/.kb/build-test-flow.md` and
 `client/.kb/client.md`.

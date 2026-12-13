@@ -12,7 +12,7 @@ description: |
   You can use the `devserver` command to:
 
   * Run the daemon: `devserver run --http=:8000`
-  * Upload source, build it, and run tests: `devserver test --build <dir> --stream`
+  * Upload source, build it, and run tests: `devserver spread --snapcraft <dir> --stream`
   * Inspect build and test runs: `devserver changes`, `devserver tasks`
   * Abort a stuck build: `devserver changes --abort <id>`
 

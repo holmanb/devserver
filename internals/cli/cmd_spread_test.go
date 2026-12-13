@@ -25,17 +25,17 @@ import (
 	"github.com/holmanb/devserver/internals/cli"
 )
 
-func (s *DevserverSuite) TestTestExtraArgs(c *C) {
-	rest, err := cli.ParserForTest().ParseArgs([]string{"test", "/some/path", "extra"})
+func (s *DevserverSuite) TestSpreadExtraArgs(c *C) {
+	rest, err := cli.ParserForTest().ParseArgs([]string{"spread", "/some/path", "extra"})
 	c.Assert(err, Equals, cli.ErrExtraArgs)
 	c.Check(rest, HasLen, 1)
 }
 
-func (s *DevserverSuite) TestTestDefaultsToPwd(c *C) {
-	// The test command's source path is optional: a bare "test" parses
+func (s *DevserverSuite) TestSpreadDefaultsToPwd(c *C) {
+	// The spread command's source path is optional: a bare "spread" parses
 	// and executes, defaulting the source path to $PWD. Execution reaches
 	// the upload step and fails only on connecting to the (absent) daemon.
-	restore := fakeArgs("devserver", "test")
+	restore := fakeArgs("devserver", "spread")
 	defer restore()
 
 	exitCode := cli.DevserverMain()
@@ -43,10 +43,11 @@ func (s *DevserverSuite) TestTestDefaultsToPwd(c *C) {
 	c.Check(s.Stderr(), Matches, `(?s).*cannot communicate with server.*`)
 }
 
-func (s *DevserverSuite) TestTestBuildIDFlag(c *C) {
-	// The test command accepts --build-id: parsing succeeds and execution
-	// reaches the daemon connection step (no source upload happens).
-	restore := fakeArgs("devserver", "test", "--build-id", "42")
+func (s *DevserverSuite) TestSpreadSnapcraftIDFlag(c *C) {
+	// The spread command accepts --snapcraft-id: parsing succeeds and
+	// execution reaches the daemon connection step (no source upload
+	// happens).
+	restore := fakeArgs("devserver", "spread", "--snapcraft-id", "42")
 	defer restore()
 
 	exitCode := cli.DevserverMain()
@@ -55,29 +56,29 @@ func (s *DevserverSuite) TestTestBuildIDFlag(c *C) {
 	c.Check(s.Stderr(), Not(Matches), `(?s).*tarball.*`)
 }
 
-func (s *DevserverSuite) TestTestBuildAndBuildIDConflict(c *C) {
-	restore := fakeArgs("devserver", "test", "--build", "--build-id", "42")
+func (s *DevserverSuite) TestSpreadSnapcraftAndSnapcraftIDConflict(c *C) {
+	restore := fakeArgs("devserver", "spread", "--snapcraft", "--snapcraft-id", "42")
 	defer restore()
 
 	exitCode := cli.DevserverMain()
 	c.Check(exitCode, Equals, 1)
-	c.Check(s.Stderr(), Matches, `(?s).*cannot specify both --build and --build-id.*`)
+	c.Check(s.Stderr(), Matches, `(?s).*cannot specify both --snapcraft and --snapcraft-id.*`)
 }
 
-func (s *DevserverSuite) TestTestBuildIDAndPathConflict(c *C) {
-	restore := fakeArgs("devserver", "test", "/some/path", "--build-id", "42")
+func (s *DevserverSuite) TestSpreadSnapcraftIDAndPathConflict(c *C) {
+	restore := fakeArgs("devserver", "spread", "/some/path", "--snapcraft-id", "42")
 	defer restore()
 
 	exitCode := cli.DevserverMain()
 	c.Check(exitCode, Equals, 1)
-	c.Check(s.Stderr(), Matches, `(?s).*cannot specify both a source path and --build-id.*`)
+	c.Check(s.Stderr(), Matches, `(?s).*cannot specify both a source path and --snapcraft-id.*`)
 }
 
-// buildChangeResult renders a completed build change JSON response.
-func buildChangeResult(c *C, exitCode int, stdout, stderr string) string {
+// snapcraftChangeResult renders a completed snapcraft change JSON response.
+func snapcraftChangeResult(c *C, exitCode int, stdout, stderr string) string {
 	return fmt.Sprintf(`{"type": "sync", "result": {
 		"id": "42",
-		"kind": "build",
+		"kind": "snapcraft",
 		"summary": "Build source with snapcraft",
 		"status": "Done",
 		"ready": true,
@@ -86,7 +87,7 @@ func buildChangeResult(c *C, exitCode int, stdout, stderr string) string {
 		"tasks": [
 			{
 				"id": "1",
-				"kind": "build",
+				"kind": "snapcraft",
 				"summary": "Build source with snapcraft",
 				"status": "Done",
 				"progress": {"done": 1, "total": 1},
@@ -98,11 +99,11 @@ func buildChangeResult(c *C, exitCode int, stdout, stderr string) string {
 	}}`, stdout, stderr, exitCode)
 }
 
-// testChangeResult renders a completed test change JSON response.
-func testChangeResult(c *C, exitCode int, stdout, stderr string) string {
+// spreadChangeResult renders a completed spread change JSON response.
+func spreadChangeResult(c *C, exitCode int, stdout, stderr string) string {
 	return fmt.Sprintf(`{"type": "sync", "result": {
 		"id": "43",
-		"kind": "test",
+		"kind": "spread",
 		"summary": "Run spread tests",
 		"status": "Done",
 		"ready": true,
@@ -111,7 +112,7 @@ func testChangeResult(c *C, exitCode int, stdout, stderr string) string {
 		"tasks": [
 			{
 				"id": "2",
-				"kind": "test",
+				"kind": "spread",
 				"summary": "Run spread tests",
 				"status": "Done",
 				"progress": {"done": 1, "total": 1},
@@ -123,35 +124,35 @@ func testChangeResult(c *C, exitCode int, stdout, stderr string) string {
 	}}`, stdout, stderr, exitCode)
 }
 
-func (s *DevserverSuite) TestTestAgainstBuild(c *C) {
+func (s *DevserverSuite) TestSpreadAgainstSnapcraft(c *C) {
 	requestCount := 0
 	s.RedirectClientToTestServer(func(w http.ResponseWriter, r *http.Request) {
 		switch requestCount {
 		case 0:
 			c.Check(r.Method, Equals, "POST")
-			c.Check(r.URL.Path, Equals, "/v1/tests")
+			c.Check(r.URL.Path, Equals, "/v1/spread")
 			c.Check(r.Header.Get("Content-Type"), Equals, "application/json")
 			fmt.Fprintf(w, `{"type": "async", "status-code": 202, "change": "43"}`)
 		case 1:
 			c.Check(r.URL.Path, Equals, "/v1/changes/43/wait")
-			fmt.Fprint(w, testChangeResult(c, 0, "test output", ""))
+			fmt.Fprint(w, spreadChangeResult(c, 0, "test output", ""))
 		default:
 			c.Fatalf("unexpected request %d", requestCount)
 		}
 		requestCount++
 	})
 
-	restore := fakeArgs("devserver", "test", "--build-id", "42")
+	restore := fakeArgs("devserver", "spread", "--snapcraft-id", "42")
 	defer restore()
 
 	exitCode := cli.DevserverMain()
 	c.Check(exitCode, Equals, 0)
 
 	output := s.Stdout()
-	c.Check(output, Matches, `(?s).*TEST.*Exit code: 0.*test output.*`)
+	c.Check(output, Matches, `(?s).*SPREAD.*Exit code: 0.*test output.*`)
 }
 
-func (s *DevserverSuite) TestTestBuildChainsBuildAndTest(c *C) {
+func (s *DevserverSuite) TestSpreadSnapcraftChainsSnapcraftAndSpread(c *C) {
 	srcDir := c.MkDir()
 	err := os.WriteFile(filepath.Join(srcDir, "hello.txt"), []byte("hello"), 0o644)
 	c.Assert(err, IsNil)
@@ -160,44 +161,44 @@ func (s *DevserverSuite) TestTestBuildChainsBuildAndTest(c *C) {
 	s.RedirectClientToTestServer(func(w http.ResponseWriter, r *http.Request) {
 		switch requestCount {
 		case 0:
-			// First request: POST /v1/builds
+			// First request: POST /v1/snapcraft
 			c.Check(r.Method, Equals, "POST")
-			c.Check(r.URL.Path, Equals, "/v1/builds")
+			c.Check(r.URL.Path, Equals, "/v1/snapcraft")
 			c.Check(r.Header.Get("Content-Type"), Matches, "multipart/form-data.*")
 			fmt.Fprintf(w, `{"type": "async", "status-code": 202, "change": "42"}`)
 		case 1:
 			// Second request: GET /v1/changes/42/wait
 			c.Check(r.Method, Equals, "GET")
 			c.Check(r.URL.Path, Equals, "/v1/changes/42/wait")
-			fmt.Fprint(w, buildChangeResult(c, 0, "build output", ""))
+			fmt.Fprint(w, snapcraftChangeResult(c, 0, "build output", ""))
 		case 2:
-			// Third request: POST /v1/tests referencing the fresh build.
+			// Third request: POST /v1/spread referencing the fresh run.
 			c.Check(r.Method, Equals, "POST")
-			c.Check(r.URL.Path, Equals, "/v1/tests")
+			c.Check(r.URL.Path, Equals, "/v1/spread")
 			c.Check(r.Header.Get("Content-Type"), Equals, "application/json")
 			fmt.Fprintf(w, `{"type": "async", "status-code": 202, "change": "43"}`)
 		case 3:
 			// Fourth request: GET /v1/changes/43/wait
 			c.Check(r.Method, Equals, "GET")
 			c.Check(r.URL.Path, Equals, "/v1/changes/43/wait")
-			fmt.Fprint(w, testChangeResult(c, 0, "test output", "test stderr"))
+			fmt.Fprint(w, spreadChangeResult(c, 0, "test output", "test stderr"))
 		default:
 			c.Fatalf("unexpected request %d: %s %s", requestCount, r.Method, r.URL.Path)
 		}
 		requestCount++
 	})
 
-	restore := fakeArgs("devserver", "test", "--build", srcDir)
+	restore := fakeArgs("devserver", "spread", "--snapcraft", srcDir)
 	defer restore()
 
 	exitCode := cli.DevserverMain()
 	c.Check(exitCode, Equals, 0)
 
 	output := s.Stdout()
-	c.Check(output, Matches, `(?s)BUILD.*Exit code: 0.*build output.*TEST.*Exit code: 0.*test output.*test stderr.*`)
+	c.Check(output, Matches, `(?s)SNAPCRAFT.*Exit code: 0.*build output.*SPREAD.*Exit code: 0.*test output.*test stderr.*`)
 }
 
-func (s *DevserverSuite) TestTestBuildSkipsTestOnBuildFailure(c *C) {
+func (s *DevserverSuite) TestSpreadSnapcraftSkipsSpreadOnBuildFailure(c *C) {
 	srcDir := c.MkDir()
 	err := os.WriteFile(filepath.Join(srcDir, "hello.txt"), []byte("hello"), 0o644)
 	c.Assert(err, IsNil)
@@ -208,20 +209,20 @@ func (s *DevserverSuite) TestTestBuildSkipsTestOnBuildFailure(c *C) {
 		case 0:
 			fmt.Fprintf(w, `{"type": "async", "status-code": 202, "change": "42"}`)
 		case 1:
-			fmt.Fprint(w, buildChangeResult(c, 1, "building...", "error: build failed"))
+			fmt.Fprint(w, snapcraftChangeResult(c, 1, "building...", "error: build failed"))
 		default:
 			c.Fatalf("unexpected request %d", requestCount)
 		}
 		requestCount++
 	})
 
-	restore := fakeArgs("devserver", "test", "--build", srcDir)
+	restore := fakeArgs("devserver", "spread", "--snapcraft", srcDir)
 	defer restore()
 
 	exitCode := cli.DevserverMain()
 	c.Check(exitCode, Equals, 1)
 
 	output := s.Stdout()
-	c.Check(output, Matches, `(?s)BUILD.*Exit code: 1.*build failed.*`)
-	c.Check(output, Not(Matches), `(?s)TEST.*`)
+	c.Check(output, Matches, `(?s)SNAPCRAFT.*Exit code: 1.*build failed.*`)
+	c.Check(output, Not(Matches), `(?s)SPREAD.*`)
 }

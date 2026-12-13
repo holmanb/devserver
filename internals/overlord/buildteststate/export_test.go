@@ -31,7 +31,7 @@ import (
 
 const (
 	MaxOutputSize        = maxOutputSize
-	MaxBuildRetries      = maxBuildRetries
+	MaxSnapcraftRetries  = maxSnapcraftRetries
 	WsStdoutExport       = WsStdout
 	WsStderrExport       = WsStderr
 	WsStdioExport        = WsStdio
@@ -39,14 +39,14 @@ const (
 	ConnectTimeoutExport = connectTimeout
 )
 
-// NewBuildSetupKey creates a buildSetupKey for testing.
-func NewBuildSetupKey(taskID string) any {
-	return buildSetupKey{taskID: taskID}
+// NewSnapcraftSetupKey creates a snapcraftSetupKey for testing.
+func NewSnapcraftSetupKey(taskID string) any {
+	return snapcraftSetupKey{taskID: taskID}
 }
 
-// NewTestSetupKey creates a testSetupKey for testing.
-func NewTestSetupKey(taskID string) any {
-	return testSetupKey{taskID: taskID}
+// NewSpreadSetupKey creates a spreadSetupKey for testing.
+func NewSpreadSetupKey(taskID string) any {
+	return spreadSetupKey{taskID: taskID}
 }
 
 // TempDir exports the tempDir method for testing.
@@ -90,10 +90,10 @@ func (w *limitWriter) Bytes() []byte {
 func (m *BuildTestManager) RunHandlerForTest(task *state.Task) error {
 	t := &tomb.Tomb{}
 	switch task.Kind() {
-	case BuildTaskKind:
-		return m.doBuild(task, t)
-	case TestTaskKind:
-		return m.doTest(task, t)
+	case SnapcraftTaskKind:
+		return m.doSnapcraft(task, t)
+	case SpreadTaskKind:
+		return m.doSpread(task, t)
 	default:
 		return fmt.Errorf("unknown task kind: %s", task.Kind())
 	}
@@ -102,21 +102,21 @@ func (m *BuildTestManager) RunHandlerForTest(task *state.Task) error {
 // RunCleanupForTest runs the cleanup handler for the given task.
 func (m *BuildTestManager) RunCleanupForTest(task *state.Task) error {
 	switch task.Kind() {
-	case BuildTaskKind:
-		// Build cleanup: clear cache entry.
+	case SnapcraftTaskKind:
+		// Snapcraft cleanup: clear cache entry.
 		st := task.State()
 		st.Lock()
 		defer st.Unlock()
-		st.Cache(buildSetupKey{task.ID()}, nil)
+		st.Cache(snapcraftSetupKey{task.ID()}, nil)
 		return nil
-	case TestTaskKind:
-		// Test cleanup: remove temp directory, unless the test ran in a
-		// build's workspace.
+	case SpreadTaskKind:
+		// Spread cleanup: remove temp directory, unless the run used a
+		// snapcraft workspace.
 		st := task.State()
 		st.Lock()
-		setupObj := st.Cached(testSetupKey{task.ID()})
+		setupObj := st.Cached(spreadSetupKey{task.ID()})
 		st.Unlock()
-		if setup, ok := setupObj.(*testSetup); ok && setup != nil && setup.BuildID != "" {
+		if setup, ok := setupObj.(*spreadSetup); ok && setup != nil && setup.SnapcraftID != "" {
 			return nil
 		}
 		st.Lock()
@@ -166,8 +166,8 @@ func (e *buildTestExecution) IOConnectedForTest() chan struct{} {
 	return e.ioConnected
 }
 
-// BuildSetupForTest exports the buildSetup type for testing.
-type BuildSetupForTest = buildSetup
+// SnapcraftSetupForTest exports the snapcraftSetup type for testing.
+type SnapcraftSetupForTest = snapcraftSetup
 
-// TestSetupForTest exports the testSetup type for testing.
-type TestSetupForTest = testSetup
+// SpreadSetupForTest exports the spreadSetup type for testing.
+type SpreadSetupForTest = spreadSetup

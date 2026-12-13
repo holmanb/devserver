@@ -37,18 +37,18 @@ import (
 	"github.com/holmanb/devserver/internals/wsutil"
 )
 
-// doBuild handles the "build" task kind.
-func (m *BuildTestManager) doBuild(task *state.Task, tomb *tomb.Tomb) error {
+// doSnapcraft handles the "snapcraft" task kind.
+func (m *BuildTestManager) doSnapcraft(task *state.Task, tomb *tomb.Tomb) error {
 	st := task.State()
 	st.Lock()
-	setupObj := st.Cached(buildSetupKey{task.ID()})
+	setupObj := st.Cached(snapcraftSetupKey{task.ID()})
 	change := task.Change()
 	changeID := change.ID()
 	st.Unlock()
 
-	setup, ok := setupObj.(*buildSetup)
+	setup, ok := setupObj.(*snapcraftSetup)
 	if !ok || setup == nil {
-		logger.Debugf("Cannot get build setup object for task %q (retried after restart?)", task.ID())
+		logger.Debugf("Cannot get snapcraft setup object for task %q (retried after restart?)", task.ID())
 		return nil
 	}
 
@@ -78,7 +78,7 @@ func (m *BuildTestManager) doBuild(task *state.Task, tomb *tomb.Tomb) error {
 	} else {
 		wsIDs = []string{WsStdout, WsStderr}
 	}
-	e := m.registerExecution(task.ID(), BuildTaskKind, wsIDs, setup.Interactive, setup.Terminal, setup.Width, setup.Height)
+	e := m.registerExecution(task.ID(), SnapcraftTaskKind, wsIDs, setup.Interactive, setup.Terminal, setup.Width, setup.Height)
 	defer m.unregisterExecution(task.ID())
 
 	// Run snapcraft in the temp directory.
@@ -106,10 +106,10 @@ func (m *BuildTestManager) doBuild(task *state.Task, tomb *tomb.Tomb) error {
 		return fmt.Errorf("cannot run snapcraft: %w", buildErr)
 	}
 
-	// If the build failed, try cleaning and retrying once.
-	if exitCode != 0 && setup.RetryCount < maxBuildRetries {
+	// If the snapcraft run failed, try cleaning and retrying once.
+	if exitCode != 0 && setup.RetryCount < maxSnapcraftRetries {
 		logger.Noticef("Snapcraft build failed (exit code %d), retrying with clean (attempt %d/%d)",
-			exitCode, setup.RetryCount+1, maxBuildRetries)
+			exitCode, setup.RetryCount+1, maxSnapcraftRetries)
 
 		originalExitCode := exitCode
 		originalStderr := stderr
@@ -124,11 +124,11 @@ func (m *BuildTestManager) doBuild(task *state.Task, tomb *tomb.Tomb) error {
 		// Update retry count in state cache.
 		st.Lock()
 		setup.RetryCount++
-		st.Cache(buildSetupKey{task.ID()}, setup)
+		st.Cache(snapcraftSetupKey{task.ID()}, setup)
 		st.Unlock()
 
 		// Re-register execution for websocket streaming on retry.
-		e2 := m.registerExecution(task.ID(), BuildTaskKind, wsIDs, setup.Interactive, setup.Terminal, setup.Width, setup.Height)
+		e2 := m.registerExecution(task.ID(), SnapcraftTaskKind, wsIDs, setup.Interactive, setup.Terminal, setup.Width, setup.Height)
 		defer m.unregisterExecution(task.ID())
 
 		// Retry the build.
@@ -186,7 +186,7 @@ func (m *BuildTestManager) doBuild(task *state.Task, tomb *tomb.Tomb) error {
 	task.Set("api-data", apiData)
 	st.Unlock()
 
-	// If the build failed, return an error so the change fails.
+	// If the snapcraft run failed, return an error so the change fails.
 	if exitCode != 0 {
 		return fmt.Errorf("snapcraft failed with exit code %d", exitCode)
 	}
@@ -194,34 +194,34 @@ func (m *BuildTestManager) doBuild(task *state.Task, tomb *tomb.Tomb) error {
 	return nil
 }
 
-// doTest handles the "test" task kind.
-func (m *BuildTestManager) doTest(task *state.Task, tomb *tomb.Tomb) error {
+// doSpread handles the "spread" task kind.
+func (m *BuildTestManager) doSpread(task *state.Task, tomb *tomb.Tomb) error {
 	st := task.State()
 	st.Lock()
-	setupObj := st.Cached(testSetupKey{task.ID()})
+	setupObj := st.Cached(spreadSetupKey{task.ID()})
 	change := task.Change()
 	changeID := change.ID()
 	st.Unlock()
 
-	setup, ok := setupObj.(*testSetup)
+	setup, ok := setupObj.(*spreadSetup)
 	if !ok || setup == nil {
-		logger.Debugf("Cannot get test setup object for task %q (retried after restart?)", task.ID())
+		logger.Debugf("Cannot get spread setup object for task %q (retried after restart?)", task.ID())
 		return nil
 	}
 
 	// Determine the working directory for spread: either the workspace of
-	// a completed build, or this change's own workspace with the uploaded
-	// source extracted into it.
+	// a completed snapcraft run, or this change's own workspace with the
+	// uploaded source extracted into it.
 	var workDir string
-	if setup.BuildID != "" {
-		workDir = m.tempDir(setup.BuildID)
+	if setup.SnapcraftID != "" {
+		workDir = m.tempDir(setup.SnapcraftID)
 		if _, err := os.Stat(workDir); err != nil {
-			return fmt.Errorf("cannot run tests in build %q workspace: %w", setup.BuildID, err)
+			return fmt.Errorf("cannot run tests in snapcraft %q workspace: %w", setup.SnapcraftID, err)
 		}
 		// Touch the workspace so retention sweeping treats it as active.
 		now := time.Now()
 		if err := os.Chtimes(workDir, now, now); err != nil {
-			logger.Debugf("Cannot update mtime of build %q workspace: %v", setup.BuildID, err)
+			logger.Debugf("Cannot update mtime of snapcraft %q workspace: %v", setup.SnapcraftID, err)
 		}
 	} else {
 		workDir = m.tempDir(changeID)
@@ -250,7 +250,7 @@ func (m *BuildTestManager) doTest(task *state.Task, tomb *tomb.Tomb) error {
 	} else {
 		wsIDs = []string{WsStdout, WsStderr}
 	}
-	e := m.registerExecution(task.ID(), TestTaskKind, wsIDs, setup.Interactive, setup.Terminal, setup.Width, setup.Height)
+	e := m.registerExecution(task.ID(), SpreadTaskKind, wsIDs, setup.Interactive, setup.Terminal, setup.Width, setup.Height)
 	defer m.unregisterExecution(task.ID())
 
 	// Run spread in the working directory.

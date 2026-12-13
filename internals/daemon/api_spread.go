@@ -118,8 +118,8 @@ func readMultipartJobRequest(c *Command, req *http.Request, user *UserState, job
 	return metadata, tarballPath, nil
 }
 
-func v1PostBuild(c *Command, req *http.Request, user *UserState) Response {
-	metadata, tarballPath, rsp := readMultipartJobRequest(c, req, user, "build")
+func v1PostSnapcraft(c *Command, req *http.Request, user *UserState) Response {
+	metadata, tarballPath, rsp := readMultipartJobRequest(c, req, user, "snapcraft")
 	if rsp != nil {
 		return rsp
 	}
@@ -130,12 +130,12 @@ func v1PostBuild(c *Command, req *http.Request, user *UserState) Response {
 		return BadRequest("invalid timeout: %v", err)
 	}
 
-	// Create the build task.
+	// Create the snapcraft task.
 	st := c.d.overlord.State()
 	st.Lock()
 	defer st.Unlock()
 
-	args := &buildteststate.BuildArgs{
+	args := &buildteststate.SnapcraftArgs{
 		SourceTarball: tarballPath,
 		Timeout:       timeout,
 		Interactive:   metadata.Interactive,
@@ -144,13 +144,13 @@ func v1PostBuild(c *Command, req *http.Request, user *UserState) Response {
 		Height:        metadata.Height,
 	}
 
-	ts, err := buildteststate.Build(st, args)
+	ts, err := buildteststate.Snapcraft(st, args)
 	if err != nil {
 		os.Remove(tarballPath)
-		return ServerError("cannot create build tasks: %v", err)
+		return ServerError("cannot create snapcraft tasks: %v", err)
 	}
 
-	change := st.NewChange("build", "Build source with snapcraft")
+	change := st.NewChange("snapcraft", "Build source with snapcraft")
 	change.AddAll(ts)
 
 	stateEnsureBefore(st, 0) // start it right away
@@ -158,7 +158,7 @@ func v1PostBuild(c *Command, req *http.Request, user *UserState) Response {
 	return AsyncResponse(nil, change.ID())
 }
 
-func v1PostTest(c *Command, req *http.Request, user *UserState) Response {
+func v1PostSpread(c *Command, req *http.Request, user *UserState) Response {
 	contentType := req.Header.Get("Content-Type")
 	mediaType, _, err := mime.ParseMediaType(contentType)
 	if err != nil {
@@ -169,7 +169,7 @@ func v1PostTest(c *Command, req *http.Request, user *UserState) Response {
 
 	switch mediaType {
 	case "application/json":
-		// Test against an existing build's workspace.
+		// Spread against an existing snapcraft run's workspace.
 		var ref testRefMetadata
 		if err := json.NewDecoder(req.Body).Decode(&ref); err != nil {
 			return BadRequest("cannot decode request body: %v", err)
@@ -183,21 +183,21 @@ func v1PostTest(c *Command, req *http.Request, user *UserState) Response {
 
 		buildChange := st.Change(ref.Build)
 		if buildChange == nil {
-			return NotFound("cannot find build %q", ref.Build)
+			return NotFound("cannot find snapcraft %q", ref.Build)
 		}
-		if buildChange.Kind() != "build" {
-			return BadRequest("change %q is not a build", ref.Build)
+		if buildChange.Kind() != "snapcraft" {
+			return BadRequest("change %q is not a snapcraft run", ref.Build)
 		}
 		if buildChange.Status() != state.DoneStatus {
-			return Conflict("build %q is not done (status: %s)", ref.Build, buildChange.Status())
+			return Conflict("snapcraft %q is not done (status: %s)", ref.Build, buildChange.Status())
 		}
 
-		args := &buildteststate.TestArgs{BuildID: ref.Build}
-		return createTestChange(st, args)
+		args := &buildteststate.SpreadArgs{SnapcraftID: ref.Build}
+		return createSpreadChange(st, args)
 
 	case "multipart/form-data":
-		// Test against an uploaded source tree.
-		metadata, tarballPath, rsp := readMultipartJobRequest(c, req, user, "test")
+		// Spread against an uploaded source tree.
+		metadata, tarballPath, rsp := readMultipartJobRequest(c, req, user, "spread")
 		if rsp != nil {
 			return rsp
 		}
@@ -211,7 +211,7 @@ func v1PostTest(c *Command, req *http.Request, user *UserState) Response {
 		st.Lock()
 		defer st.Unlock()
 
-		args := &buildteststate.TestArgs{
+		args := &buildteststate.SpreadArgs{
 			SourceTarball: tarballPath,
 			Timeout:       timeout,
 			Interactive:   metadata.Interactive,
@@ -219,25 +219,25 @@ func v1PostTest(c *Command, req *http.Request, user *UserState) Response {
 			Width:         metadata.Width,
 			Height:        metadata.Height,
 		}
-		return createTestChange(st, args)
+		return createSpreadChange(st, args)
 
 	default:
 		return BadRequest("must use multipart/form-data or application/json content type, got %q", mediaType)
 	}
 }
 
-// createTestChange creates the test task and change, and returns the
+// createSpreadChange creates the spread task and change, and returns the
 // async response. The state must be locked by the caller.
-func createTestChange(st *state.State, args *buildteststate.TestArgs) Response {
-	ts, err := buildteststate.Test(st, args)
+func createSpreadChange(st *state.State, args *buildteststate.SpreadArgs) Response {
+	ts, err := buildteststate.Spread(st, args)
 	if err != nil {
 		if args.SourceTarball != "" {
 			os.Remove(args.SourceTarball)
 		}
-		return ServerError("cannot create test tasks: %v", err)
+		return ServerError("cannot create spread tasks: %v", err)
 	}
 
-	change := st.NewChange("test", "Run spread tests")
+	change := st.NewChange("spread", "Run spread tests")
 	change.AddAll(ts)
 
 	stateEnsureBefore(st, 0) // start it right away
@@ -245,27 +245,28 @@ func createTestChange(st *state.State, args *buildteststate.TestArgs) Response {
 	return AsyncResponse(nil, change.ID())
 }
 
-// v1GetBuildSnap serves the snap artifact produced by a completed build.
-func v1GetBuildSnap(c *Command, r *http.Request, _ *UserState) Response {
+// v1GetSnapcraftSnap serves the snap artifact produced by a completed
+// snapcraft run.
+func v1GetSnapcraftSnap(c *Command, r *http.Request, _ *UserState) Response {
 	vars := muxVars(r)
-	buildID := vars["id"]
+	snapcraftID := vars["id"]
 
 	st := c.d.overlord.State()
 	st.Lock()
 	defer st.Unlock()
 
-	change := st.Change(buildID)
+	change := st.Change(snapcraftID)
 	if change == nil {
-		return NotFound("cannot find build %q", buildID)
+		return NotFound("cannot find snapcraft %q", snapcraftID)
 	}
-	if change.Kind() != "build" {
-		return BadRequest("change %q is not a build", buildID)
+	if change.Kind() != "snapcraft" {
+		return BadRequest("change %q is not a snapcraft run", snapcraftID)
 	}
 
-	// Find the build task and its snap artifact.
+	// Find the snapcraft task and its snap artifact.
 	var snapPath string
 	for _, task := range change.Tasks() {
-		if task.Kind() != buildteststate.BuildTaskKind {
+		if task.Kind() != buildteststate.SnapcraftTaskKind {
 			continue
 		}
 		var data map[string]any
@@ -277,12 +278,12 @@ func v1GetBuildSnap(c *Command, r *http.Request, _ *UserState) Response {
 		}
 	}
 	if snapPath == "" {
-		return NotFound("build %q has no snap artifact", buildID)
+		return NotFound("snapcraft %q has no snap artifact", snapcraftID)
 	}
 
 	f, err := os.Open(snapPath)
 	if err != nil {
-		return NotFound("cannot open snap artifact for build %q: %v", buildID, err)
+		return NotFound("cannot open snap artifact for snapcraft %q: %v", snapcraftID, err)
 	}
 
 	return snapFileResponse{f: f, name: filepath.Base(snapPath)}

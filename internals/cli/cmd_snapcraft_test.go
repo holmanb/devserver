@@ -25,19 +25,19 @@ import (
 	"github.com/holmanb/devserver/internals/cli"
 )
 
-func (s *DevserverSuite) TestBuildExtraArgs(c *C) {
-	rest, err := cli.ParserForTest().ParseArgs([]string{"build", "/some/path", "extra"})
+func (s *DevserverSuite) TestSnapcraftExtraArgs(c *C) {
+	rest, err := cli.ParserForTest().ParseArgs([]string{"snapcraft", "/some/path", "extra"})
 	c.Assert(err, Equals, cli.ErrExtraArgs)
 	c.Check(rest, HasLen, 1)
 }
 
-func (s *DevserverSuite) TestBuildDefaultsToPwd(c *C) {
-	// The build command's source path is optional: a bare "build" parses
-	// and executes, defaulting the source path to $PWD. Since $PWD here is
-	// a real directory, execution proceeds to the upload step and fails
-	// only on connecting to the (absent) daemon — proving the positional
-	// arg is optional.
-	restore := fakeArgs("devserver", "build")
+func (s *DevserverSuite) TestSnapcraftDefaultsToPwd(c *C) {
+	// The snapcraft command's source path is optional: a bare "snapcraft"
+	// parses and executes, defaulting the source path to $PWD. Since $PWD
+	// here is a real directory, execution proceeds to the upload step and
+	// fails only on connecting to the (absent) daemon — proving the
+	// positional arg is optional.
+	restore := fakeArgs("devserver", "snapcraft")
 	defer restore()
 
 	exitCode := cli.DevserverMain()
@@ -45,7 +45,7 @@ func (s *DevserverSuite) TestBuildDefaultsToPwd(c *C) {
 	c.Check(s.Stderr(), Matches, `(?s).*cannot communicate with server.*`)
 }
 
-func (s *DevserverSuite) TestBuildSuccess(c *C) {
+func (s *DevserverSuite) TestSnapcraftSuccess(c *C) {
 	srcDir := c.MkDir()
 	err := os.WriteFile(filepath.Join(srcDir, "hello.txt"), []byte("hello"), 0o644)
 	c.Assert(err, IsNil)
@@ -55,23 +55,23 @@ func (s *DevserverSuite) TestBuildSuccess(c *C) {
 		switch requestCount {
 		case 0:
 			c.Check(r.Method, Equals, "POST")
-			c.Check(r.URL.Path, Equals, "/v1/builds")
+			c.Check(r.URL.Path, Equals, "/v1/snapcraft")
 			fmt.Fprintf(w, `{"type": "async", "status-code": 202, "change": "42"}`)
 		case 1:
 			c.Check(r.URL.Path, Equals, "/v1/changes/42/wait")
-			fmt.Fprint(w, buildChangeResult(c, 0, "build output", ""))
+			fmt.Fprint(w, snapcraftChangeResult(c, 0, "build output", ""))
 		default:
 			c.Fatalf("unexpected request %d", requestCount)
 		}
 		requestCount++
 	})
 
-	restore := fakeArgs("devserver", "build", srcDir)
+	restore := fakeArgs("devserver", "snapcraft", srcDir)
 	defer restore()
 
 	exitCode := cli.DevserverMain()
 	c.Check(exitCode, Equals, 0)
 
 	output := s.Stdout()
-	c.Check(output, Matches, `(?s)BUILD.*Exit code: 0.*build output.*`)
+	c.Check(output, Matches, `(?s)SNAPCRAFT.*Exit code: 0.*build output.*`)
 }

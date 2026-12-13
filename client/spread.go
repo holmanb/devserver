@@ -34,8 +34,8 @@ import (
 	"github.com/holmanb/devserver/internals/wsutil"
 )
 
-// BuildOptions holds the options for a build request.
-type BuildOptions struct {
+// SnapcraftOptions holds the options for a snapcraft request.
+type SnapcraftOptions struct {
 	// SourcePath is the local path to the source directory to be built.
 	// The directory will be tar'd and uploaded to the server.
 	SourcePath string
@@ -75,17 +75,17 @@ type BuildOptions struct {
 	Height int
 }
 
-// TestOptions holds the options for a test request. Exactly one of
-// SourcePath or BuildID must be set.
-type TestOptions struct {
+// SpreadOptions holds the options for a spread request. Exactly one of
+// SourcePath or SnapcraftID must be set.
+type SpreadOptions struct {
 	// SourcePath is the local path to the source directory to be tested.
 	// The directory will be tar'd and uploaded to the server.
-	// Mutually exclusive with BuildID.
+	// Mutually exclusive with SnapcraftID.
 	SourcePath string
 
-	// BuildID is the change ID of a completed build whose workspace the
-	// tests run in. Mutually exclusive with SourcePath.
-	BuildID string
+	// SnapcraftID is the change ID of a completed snapcraft run whose
+	// workspace the tests run in. Mutually exclusive with SourcePath.
+	SnapcraftID string
 
 	// Timeout is the optional overall timeout for the operation.
 	Timeout time.Duration
@@ -122,8 +122,8 @@ type TestOptions struct {
 	Height int
 }
 
-// BuildResult holds the result of the build step.
-type BuildResult struct {
+// SnapcraftResult holds the result of the snapcraft step.
+type SnapcraftResult struct {
 	// ID is the change ID of the build, for chaining tests or downloads.
 	ID string `json:"id" yaml:"id"`
 
@@ -134,8 +134,8 @@ type BuildResult struct {
 	OriginalExitCode int    `json:"original-exit-code,omitempty" yaml:"original-exit-code,omitempty"`
 }
 
-// TestResult holds the result of the test step.
-type TestResult struct {
+// SpreadResult holds the result of the spread step.
+type SpreadResult struct {
 	Stdout   string `json:"stdout" yaml:"stdout"`
 	Stderr   string `json:"stderr" yaml:"stderr"`
 	ExitCode int    `json:"exit-code" yaml:"exit-code"`
@@ -155,20 +155,20 @@ type testRefPayload struct {
 	Build string `json:"build"`
 }
 
-// Build uploads the source code from SourcePath and builds it with
-// snapcraft. The snap artifact remains on the server in the build's
-// workspace; use DownloadSnap to fetch it.
-func (client *Client) Build(opts *BuildOptions) (*BuildResult, error) {
-	result, _, err := client.BuildWithChangeID(opts)
+// Snapcraft uploads the source code from SourcePath and builds it with
+// snapcraft. The snap artifact remains on the server in the snapcraft
+// run's workspace; use DownloadSnap to fetch it.
+func (client *Client) Snapcraft(opts *SnapcraftOptions) (*SnapcraftResult, error) {
+	result, _, err := client.SnapcraftWithChangeID(opts)
 	if err != nil {
 		return nil, err
 	}
 	return result, nil
 }
 
-// BuildWithChangeID is like Build but also returns the build's change ID,
-// so callers can chain a test against the build's workspace.
-func (client *Client) BuildWithChangeID(opts *BuildOptions) (*BuildResult, string, error) {
+// SnapcraftWithChangeID is like Snapcraft but also returns the run's
+// change ID, so callers can chain a spread run against its workspace.
+func (client *Client) SnapcraftWithChangeID(opts *SnapcraftOptions) (*SnapcraftResult, string, error) {
 	tarball, err := createSourceTarball(opts.SourcePath)
 	if err != nil {
 		return nil, "", fmt.Errorf("cannot create source tarball: %w", err)
@@ -190,7 +190,7 @@ func (client *Client) BuildWithChangeID(opts *BuildOptions) (*BuildResult, strin
 	resp, err := client.Requester().Do(context.Background(), &RequestOptions{
 		Type:    AsyncRequest,
 		Method:  "POST",
-		Path:    "/v1/builds",
+		Path:    "/v1/snapcraft",
 		Headers: map[string]string{"Content-Type": contentType},
 		Body:    bytes.NewReader(body),
 	})
@@ -199,29 +199,30 @@ func (client *Client) BuildWithChangeID(opts *BuildOptions) (*BuildResult, strin
 	}
 
 	if opts.Interactive {
-		return nil, "", fmt.Errorf("interactive mode is not supported by Build; use BuildInteractive")
+		return nil, "", fmt.Errorf("interactive mode is not supported by Snapcraft; use SnapcraftInteractive")
 	}
 
 	if opts.Stdout != nil || opts.Stderr != nil {
-		result, err := client.streamJobResult(resp.ChangeID, "build", opts.Timeout, opts.Stdout, opts.Stderr)
+		result, err := client.streamJobResult(resp.ChangeID, "snapcraft", opts.Timeout, opts.Stdout, opts.Stderr)
 		if err != nil {
 			return nil, "", err
 		}
-		return result.Build, resp.ChangeID, nil
+		return result.Snapcraft, resp.ChangeID, nil
 	}
 
-	result, err := client.waitJobResult(resp.ChangeID, "build", opts.Timeout)
+	result, err := client.waitJobResult(resp.ChangeID, "snapcraft", opts.Timeout)
 	if err != nil {
 		return nil, "", err
 	}
-	return result.Build, resp.ChangeID, nil
+	return result.Snapcraft, resp.ChangeID, nil
 }
 
-// BuildInteractive starts an interactive build session. It returns a
-// JobProcess that can be used to send signals, resize the terminal, and
-// wait for completion. This is a non-blocking call — the caller should
-// set up signal forwarding and then call Wait() on the returned process.
-func (client *Client) BuildInteractive(opts *BuildOptions) (*JobProcess, error) {
+// SnapcraftInteractive starts an interactive snapcraft session. It
+// returns a JobProcess that can be used to send signals, resize the
+// terminal, and wait for completion. This is a non-blocking call — the
+// caller should set up signal forwarding and then call Wait() on the
+// returned process.
+func (client *Client) SnapcraftInteractive(opts *SnapcraftOptions) (*JobProcess, error) {
 	tarball, err := createSourceTarball(opts.SourcePath)
 	if err != nil {
 		return nil, fmt.Errorf("cannot create source tarball: %w", err)
@@ -243,7 +244,7 @@ func (client *Client) BuildInteractive(opts *BuildOptions) (*JobProcess, error) 
 	resp, err := client.Requester().Do(context.Background(), &RequestOptions{
 		Type:    AsyncRequest,
 		Method:  "POST",
-		Path:    "/v1/builds",
+		Path:    "/v1/snapcraft",
 		Headers: map[string]string{"Content-Type": contentType},
 		Body:    bytes.NewReader(body),
 	})
@@ -251,27 +252,28 @@ func (client *Client) BuildInteractive(opts *BuildOptions) (*JobProcess, error) 
 		return nil, err
 	}
 
-	return client.jobInteractive(resp.ChangeID, "build", opts)
+	return client.jobInteractive(resp.ChangeID, "snapcraft", opts)
 }
 
-// Test runs spread tests, either against an uploaded source tree
-// (SourcePath) or in the workspace of a completed build (BuildID).
-func (client *Client) Test(opts *TestOptions) (*TestResult, error) {
-	if (opts.SourcePath == "") == (opts.BuildID == "") {
-		return nil, fmt.Errorf("must specify exactly one of source path or build ID")
+// Spread runs spread tests, either against an uploaded source tree
+// (SourcePath) or in the workspace of a completed snapcraft run
+// (SnapcraftID).
+func (client *Client) Spread(opts *SpreadOptions) (*SpreadResult, error) {
+	if (opts.SourcePath == "") == (opts.SnapcraftID == "") {
+		return nil, fmt.Errorf("must specify exactly one of source path or snapcraft ID")
 	}
 
 	var resp *RequestResponse
-	if opts.BuildID != "" {
-		// Test against an existing build's workspace.
-		payload, err := json.Marshal(&testRefPayload{Build: opts.BuildID})
+	if opts.SnapcraftID != "" {
+		// Spread against an existing snapcraft run's workspace.
+		payload, err := json.Marshal(&testRefPayload{Build: opts.SnapcraftID})
 		if err != nil {
 			return nil, fmt.Errorf("cannot encode request body: %w", err)
 		}
 		resp, err = client.Requester().Do(context.Background(), &RequestOptions{
 			Type:    AsyncRequest,
 			Method:  "POST",
-			Path:    "/v1/tests",
+			Path:    "/v1/spread",
 			Headers: map[string]string{"Content-Type": "application/json"},
 			Body:    bytes.NewReader(payload),
 		})
@@ -300,7 +302,7 @@ func (client *Client) Test(opts *TestOptions) (*TestResult, error) {
 		resp, err = client.Requester().Do(context.Background(), &RequestOptions{
 			Type:    AsyncRequest,
 			Method:  "POST",
-			Path:    "/v1/tests",
+			Path:    "/v1/spread",
 			Headers: map[string]string{"Content-Type": contentType},
 			Body:    bytes.NewReader(body),
 		})
@@ -310,41 +312,41 @@ func (client *Client) Test(opts *TestOptions) (*TestResult, error) {
 	}
 
 	if opts.Interactive {
-		return nil, fmt.Errorf("interactive mode is not supported by Test; use TestInteractive")
+		return nil, fmt.Errorf("interactive mode is not supported by Spread; use SpreadInteractive")
 	}
 
 	if opts.Stdout != nil || opts.Stderr != nil {
-		result, err := client.streamJobResult(resp.ChangeID, "test", opts.Timeout, opts.Stdout, opts.Stderr)
+		result, err := client.streamJobResult(resp.ChangeID, "spread", opts.Timeout, opts.Stdout, opts.Stderr)
 		if err != nil {
 			return nil, err
 		}
-		return result.Test, nil
+		return result.Spread, nil
 	}
 
-	result, err := client.waitJobResult(resp.ChangeID, "test", opts.Timeout)
+	result, err := client.waitJobResult(resp.ChangeID, "spread", opts.Timeout)
 	if err != nil {
 		return nil, err
 	}
-	return result.Test, nil
+	return result.Spread, nil
 }
 
-// TestInteractive starts an interactive test session. It returns a
+// SpreadInteractive starts an interactive spread session. It returns a
 // JobProcess for signal/resize control and waiting.
-func (client *Client) TestInteractive(opts *TestOptions) (*JobProcess, error) {
-	if (opts.SourcePath == "") == (opts.BuildID == "") {
-		return nil, fmt.Errorf("must specify exactly one of source path or build ID")
+func (client *Client) SpreadInteractive(opts *SpreadOptions) (*JobProcess, error) {
+	if (opts.SourcePath == "") == (opts.SnapcraftID == "") {
+		return nil, fmt.Errorf("must specify exactly one of source path or snapcraft ID")
 	}
 
 	var resp *RequestResponse
-	if opts.BuildID != "" {
-		payload, err := json.Marshal(&testRefPayload{Build: opts.BuildID})
+	if opts.SnapcraftID != "" {
+		payload, err := json.Marshal(&testRefPayload{Build: opts.SnapcraftID})
 		if err != nil {
 			return nil, fmt.Errorf("cannot encode request body: %w", err)
 		}
 		resp, err = client.Requester().Do(context.Background(), &RequestOptions{
 			Type:    AsyncRequest,
 			Method:  "POST",
-			Path:    "/v1/tests",
+			Path:    "/v1/spread",
 			Headers: map[string]string{"Content-Type": "application/json"},
 			Body:    bytes.NewReader(payload),
 		})
@@ -373,7 +375,7 @@ func (client *Client) TestInteractive(opts *TestOptions) (*JobProcess, error) {
 		resp, err = client.Requester().Do(context.Background(), &RequestOptions{
 			Type:    AsyncRequest,
 			Method:  "POST",
-			Path:    "/v1/tests",
+			Path:    "/v1/spread",
 			Headers: map[string]string{"Content-Type": contentType},
 			Body:    bytes.NewReader(body),
 		})
@@ -382,16 +384,16 @@ func (client *Client) TestInteractive(opts *TestOptions) (*JobProcess, error) {
 		}
 	}
 
-	return client.jobInteractive(resp.ChangeID, "test", opts)
+	return client.jobInteractive(resp.ChangeID, "spread", opts)
 }
 
-// DownloadSnap fetches the snap artifact produced by the build with the
-// given change ID and writes it to w.
-func (client *Client) DownloadSnap(buildID string, w io.Writer) error {
+// DownloadSnap fetches the snap artifact produced by the snapcraft run
+// with the given change ID and writes it to w.
+func (client *Client) DownloadSnap(snapcraftID string, w io.Writer) error {
 	resp, err := client.Requester().Do(context.Background(), &RequestOptions{
 		Type:   RawRequest,
 		Method: "GET",
-		Path:   "/v1/builds/" + buildID + "/snap",
+		Path:   "/v1/snapcraft/" + snapcraftID + "/snap",
 	})
 	if err != nil {
 		return err
@@ -399,7 +401,7 @@ func (client *Client) DownloadSnap(buildID string, w io.Writer) error {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("cannot download snap for build %q: unexpected status %d", buildID, resp.StatusCode)
+		return fmt.Errorf("cannot download snap for snapcraft %q: unexpected status %d", snapcraftID, resp.StatusCode)
 	}
 
 	_, err = io.Copy(w, resp.Body)
@@ -450,10 +452,10 @@ func buildJobRequestBody(metadata *jobMetadataPayload, tarball *os.File) (body [
 	return buf.Bytes(), mw.FormDataContentType(), nil
 }
 
-// JobResult holds the result of a single-task job (build or test).
+// JobResult holds the result of a single-task job (snapcraft or spread).
 type JobResult struct {
-	Build *BuildResult
-	Test  *TestResult
+	Snapcraft *SnapcraftResult
+	Spread    *SpreadResult
 }
 
 // waitJobResult waits for the change to complete and extracts the result
@@ -533,8 +535,8 @@ func changeToJobResult(change *Change, kind string) (*JobResult, error) {
 	result := &JobResult{}
 	for _, task := range change.Tasks {
 		switch task.Kind {
-		case "build":
-			result.Build = &BuildResult{
+		case "snapcraft":
+			result.Snapcraft = &SnapcraftResult{
 				ID:               change.ID,
 				Stdout:           taskGetString(task, "stdout"),
 				Stderr:           taskGetString(task, "stderr"),
@@ -542,19 +544,19 @@ func changeToJobResult(change *Change, kind string) (*JobResult, error) {
 				Retried:          taskGetBool(task, "retried"),
 				OriginalExitCode: taskGetInt(task, "original-exit-code"),
 			}
-		case "test":
-			result.Test = &TestResult{
+		case "spread":
+			result.Spread = &SpreadResult{
 				Stdout:   taskGetString(task, "stdout"),
 				Stderr:   taskGetString(task, "stderr"),
 				ExitCode: taskGetInt(task, "exit-code"),
 			}
 		}
 	}
-	if kind == "build" && result.Build == nil {
-		return nil, fmt.Errorf("change %q has no build task", change.ID)
+	if kind == "snapcraft" && result.Snapcraft == nil {
+		return nil, fmt.Errorf("change %q has no snapcraft task", change.ID)
 	}
-	if kind == "test" && result.Test == nil {
-		return nil, fmt.Errorf("change %q has no test task", change.ID)
+	if kind == "spread" && result.Spread == nil {
+		return nil, fmt.Errorf("change %q has no spread task", change.ID)
 	}
 	return result, nil
 }
@@ -789,17 +791,17 @@ func (client *Client) jobInteractive(changeID, kind string, opts interface {
 }
 
 // getStdin/getStdout/getStderr/getTimeout let jobInteractive work with
-// both BuildOptions and TestOptions without duplication.
+// both SnapcraftOptions and SpreadOptions without duplication.
 
-func (o *BuildOptions) getStdin() io.Reader       { return o.Stdin }
-func (o *BuildOptions) getStdout() io.Writer      { return o.Stdout }
-func (o *BuildOptions) getStderr() io.Writer      { return o.Stderr }
-func (o *BuildOptions) getTimeout() time.Duration { return o.Timeout }
+func (o *SnapcraftOptions) getStdin() io.Reader       { return o.Stdin }
+func (o *SnapcraftOptions) getStdout() io.Writer      { return o.Stdout }
+func (o *SnapcraftOptions) getStderr() io.Writer      { return o.Stderr }
+func (o *SnapcraftOptions) getTimeout() time.Duration { return o.Timeout }
 
-func (o *TestOptions) getStdin() io.Reader       { return o.Stdin }
-func (o *TestOptions) getStdout() io.Writer      { return o.Stdout }
-func (o *TestOptions) getStderr() io.Writer      { return o.Stderr }
-func (o *TestOptions) getTimeout() time.Duration { return o.Timeout }
+func (o *SpreadOptions) getStdin() io.Reader       { return o.Stdin }
+func (o *SpreadOptions) getStdout() io.Writer      { return o.Stdout }
+func (o *SpreadOptions) getStderr() io.Writer      { return o.Stderr }
+func (o *SpreadOptions) getTimeout() time.Duration { return o.Timeout }
 
 // taskGetString extracts a string value from a task's data, returning "" if not found.
 func taskGetString(task *Task, key string) string {

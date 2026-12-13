@@ -25,31 +25,31 @@ import (
 	"github.com/holmanb/devserver/internals/ptyutil"
 )
 
-const cmdTestSummary = "Run spread tests"
-const cmdTestDescription = `
-The test command runs spread tests, in one of three modes:
+const cmdSpreadSummary = "Run spread tests"
+const cmdSpreadDescription = `
+The spread command runs spread tests, in one of three modes:
 
 - With a source path (defaulting to the current directory): the source is
   uploaded and the tests run against it.
-- With --build: the source is uploaded, built with snapcraft, and the
-  tests run in the fresh build's workspace. If the build fails, the tests
+- With --snapcraft: the source is uploaded, built with snapcraft, and the
+  tests run in the fresh run's workspace. If the build fails, the tests
   are skipped and the build's exit code is returned.
-- With --build-id <id>: the tests run in the workspace of an existing
-  completed build on the server; no source is uploaded.
+- With --snapcraft-id <id>: the tests run in the workspace of an existing
+  completed snapcraft run on the server; no source is uploaded.
 
 Use --debug to enable interactive mode, which allows you to send input
 to the running process. This allocates a pseudo-terminal and forwards
 signals like Ctrl-C.
 `
 
-type cmdTest struct {
+type cmdSpread struct {
 	client *client.Client
 
-	Timeout time.Duration `long:"timeout"`
-	Stream  bool          `long:"stream"`
-	Debug   bool          `long:"debug"`
-	Build   bool          `long:"build"`
-	BuildID string        `long:"build-id"`
+	Timeout     time.Duration `long:"timeout"`
+	Stream      bool          `long:"stream"`
+	Debug       bool          `long:"debug"`
+	Snapcraft   bool          `long:"snapcraft"`
+	SnapcraftID string        `long:"snapcraft-id"`
 
 	Positional struct {
 		SourcePath string `positional-arg-name:"<source-path>"`
@@ -58,105 +58,106 @@ type cmdTest struct {
 
 func init() {
 	AddCommand(&CmdInfo{
-		Name:        "test",
-		Summary:     cmdTestSummary,
-		Description: cmdTestDescription,
+		Name:        "spread",
+		Summary:     cmdSpreadSummary,
+		Description: cmdSpreadDescription,
 		ArgsHelp: map[string]string{
-			"--timeout":  "Timeout for the test operation (applies to each phase when building)",
-			"--stream":   "Stream test output in real-time",
-			"--debug":    "Enable interactive debug mode (allocate PTY, forward stdin and signals)",
-			"--build":    "Build the source with snapcraft first, then run tests in the build's workspace",
-			"--build-id": "Run tests against the workspace of this build (change ID) instead of uploading source",
+			"--timeout":      "Timeout for the spread operation (applies to each phase when building)",
+			"--stream":       "Stream spread output in real-time",
+			"--debug":        "Enable interactive debug mode (allocate PTY, forward stdin and signals)",
+			"--snapcraft":    "Build the source with snapcraft first, then run tests in the run's workspace",
+			"--snapcraft-id": "Run tests against the workspace of this snapcraft run (change ID) instead of uploading source",
 		},
 		New: func(opts *CmdOptions) flags.Commander {
-			return &cmdTest{client: opts.Client}
+			return &cmdSpread{client: opts.Client}
 		},
 	})
 }
 
-func (cmd *cmdTest) Execute(args []string) error {
+func (cmd *cmdSpread) Execute(args []string) error {
 	if len(args) > 0 {
 		return ErrExtraArgs
 	}
-	if cmd.Build && cmd.BuildID != "" {
-		return fmt.Errorf("cannot specify both --build and --build-id")
+	if cmd.Snapcraft && cmd.SnapcraftID != "" {
+		return fmt.Errorf("cannot specify both --snapcraft and --snapcraft-id")
 	}
-	if cmd.BuildID != "" && cmd.Positional.SourcePath != "" {
-		return fmt.Errorf("cannot specify both a source path and --build-id")
+	if cmd.SnapcraftID != "" && cmd.Positional.SourcePath != "" {
+		return fmt.Errorf("cannot specify both a source path and --snapcraft-id")
 	}
 
-	// Default the source path to the current directory only when no build
-	// is referenced; with --build-id the source comes from the build's
-	// workspace on the server.
+	// Default the source path to the current directory only when no
+	// snapcraft run is referenced; with --snapcraft-id the source comes
+	// from that run's workspace on the server.
 	sourcePath := cmd.Positional.SourcePath
-	if sourcePath == "" && cmd.BuildID == "" {
+	if sourcePath == "" && cmd.SnapcraftID == "" {
 		sourcePath = defaultSourcePath
 	}
 
 	if cmd.Debug {
-		return executeDebugTest(cmd.client, sourcePath, cmd.Build, cmd.BuildID, cmd.Timeout)
+		return executeDebugSpread(cmd.client, sourcePath, cmd.Snapcraft, cmd.SnapcraftID, cmd.Timeout)
 	}
 
-	// --build: upload, build, then test in the fresh build's workspace.
-	if cmd.Build {
-		return executeBuildAndTest(cmd.client, sourcePath, cmd.Timeout, cmd.Stream)
+	// --snapcraft: upload, build, then test in the fresh run's workspace.
+	if cmd.Snapcraft {
+		return executeSnapcraftAndSpread(cmd.client, sourcePath, cmd.Timeout, cmd.Stream)
 	}
 
-	opts := &client.TestOptions{
-		SourcePath: sourcePath,
-		BuildID:    cmd.BuildID,
-		Timeout:    cmd.Timeout,
+	opts := &client.SpreadOptions{
+		SourcePath:  sourcePath,
+		SnapcraftID: cmd.SnapcraftID,
+		Timeout:     cmd.Timeout,
 	}
 	if cmd.Stream {
 		opts.Stdout = Stdout
 		opts.Stderr = Stderr
 	}
 
-	result, err := cmd.client.Test(opts)
+	result, err := cmd.client.Spread(opts)
 	if err != nil {
 		return err
 	}
 
-	printTestResult(result, cmd.Stream)
+	printSpreadResult(result, cmd.Stream)
 	if result.ExitCode != 0 {
 		panic(&exitStatus{result.ExitCode})
 	}
 	return nil
 }
 
-// executeBuildAndTest chains the build and test primitives: upload and
-// build the source, then run tests in the fresh build's workspace.
-func executeBuildAndTest(cli *client.Client, sourcePath string, timeout time.Duration, stream bool) error {
-	buildOpts := &client.BuildOptions{
+// executeSnapcraftAndSpread chains the snapcraft and spread primitives:
+// upload and build the source, then run tests in the fresh run's
+// workspace.
+func executeSnapcraftAndSpread(cli *client.Client, sourcePath string, timeout time.Duration, stream bool) error {
+	snapcraftOpts := &client.SnapcraftOptions{
 		SourcePath: sourcePath,
 		Timeout:    timeout,
 	}
 	if stream {
-		buildOpts.Stdout = Stdout
-		buildOpts.Stderr = Stderr
+		snapcraftOpts.Stdout = Stdout
+		snapcraftOpts.Stderr = Stderr
 	}
 
-	buildResult, buildChangeID, err := cli.BuildWithChangeID(buildOpts)
+	snapcraftResult, snapcraftChangeID, err := cli.SnapcraftWithChangeID(snapcraftOpts)
 	if err != nil {
 		return err
 	}
 
 	// If the build failed, skip the tests and return the build's exit code.
-	if buildResult.ExitCode != 0 {
-		printBuildResult(buildResult, stream)
-		panic(&exitStatus{buildResult.ExitCode})
+	if snapcraftResult.ExitCode != 0 {
+		printSnapcraftResult(snapcraftResult, stream)
+		panic(&exitStatus{snapcraftResult.ExitCode})
 	}
 
-	testOpts := &client.TestOptions{
-		BuildID: buildChangeID,
-		Timeout: timeout,
+	spreadOpts := &client.SpreadOptions{
+		SnapcraftID: snapcraftChangeID,
+		Timeout:     timeout,
 	}
 	if stream {
-		testOpts.Stdout = Stdout
-		testOpts.Stderr = Stderr
+		spreadOpts.Stdout = Stdout
+		spreadOpts.Stderr = Stderr
 	}
 
-	testResult, err := cli.Test(testOpts)
+	spreadResult, err := cli.Spread(spreadOpts)
 	if err != nil {
 		return err
 	}
@@ -164,33 +165,33 @@ func executeBuildAndTest(cli *client.Client, sourcePath string, timeout time.Dur
 	if stream {
 		// When streaming, output was already printed in real-time.
 		// Just print the exit codes.
-		fmt.Fprintf(Stdout, "BUILD exit code: %d\n", buildResult.ExitCode)
-		fmt.Fprintf(Stdout, "TEST exit code: %d\n", testResult.ExitCode)
+		fmt.Fprintf(Stdout, "SNAPCRAFT exit code: %d\n", snapcraftResult.ExitCode)
+		fmt.Fprintf(Stdout, "SPREAD exit code: %d\n", spreadResult.ExitCode)
 	} else {
-		printBuildResult(buildResult, false)
-		printTestResult(testResult, false)
+		printSnapcraftResult(snapcraftResult, false)
+		printSpreadResult(spreadResult, false)
 	}
 
-	if testResult.ExitCode != 0 {
-		panic(&exitStatus{testResult.ExitCode})
+	if spreadResult.ExitCode != 0 {
+		panic(&exitStatus{spreadResult.ExitCode})
 	}
 	return nil
 }
 
-func printTestResult(result *client.TestResult, streamed bool) {
+func printSpreadResult(result *client.SpreadResult, streamed bool) {
 	if streamed {
 		return
 	}
-	fmt.Fprintf(Stdout, "\nTEST\n")
+	fmt.Fprintf(Stdout, "\nSPREAD\n")
 	fmt.Fprintf(Stdout, "  Exit code: %d\n", result.ExitCode)
 	printOutput("Stdout", result.Stdout)
 	printOutput("Stderr", result.Stderr)
 }
 
-// executeDebugTest handles the test --debug flag. In --build mode it
-// sequences an interactive build session and, if the build succeeds, an
-// interactive test session against the build's workspace.
-func executeDebugTest(cli *client.Client, sourcePath string, build bool, buildID string, timeout time.Duration) error {
+// executeDebugSpread handles the spread --debug flag. In --snapcraft mode
+// it sequences an interactive snapcraft session and, if the build
+// succeeds, an interactive spread session against the run's workspace.
+func executeDebugSpread(cli *client.Client, sourcePath string, snapcraft bool, snapcraftID string, timeout time.Duration) error {
 	debugOpts := &debugOptions{
 		stdin:       Stdin,
 		stdout:      Stdout,
@@ -203,9 +204,9 @@ func executeDebugTest(cli *client.Client, sourcePath string, build bool, buildID
 		defer ptyutil.Restore(unix.Stdin, oldState)
 	}
 
-	if build {
-		// Phase 1: interactive build.
-		buildProcess, err := cli.BuildInteractive(&client.BuildOptions{
+	if snapcraft {
+		// Phase 1: interactive snapcraft.
+		snapcraftProcess, err := cli.SnapcraftInteractive(&client.SnapcraftOptions{
 			SourcePath:  sourcePath,
 			Timeout:     timeout,
 			Stdin:       debugOpts.stdin,
@@ -220,22 +221,22 @@ func executeDebugTest(cli *client.Client, sourcePath string, build bool, buildID
 			return err
 		}
 
-		buildResult, err := runDebugProcess(cli, buildProcess, debugOpts)
+		snapcraftResult, err := runDebugProcess(cli, snapcraftProcess, debugOpts)
 		if err != nil {
 			return err
 		}
 
-		if buildResult.Build == nil || buildResult.Build.ExitCode != 0 {
-			if buildResult.Build != nil {
-				printBuildResult(buildResult.Build, false)
-				panic(&exitStatus{buildResult.Build.ExitCode})
+		if snapcraftResult.Snapcraft == nil || snapcraftResult.Snapcraft.ExitCode != 0 {
+			if snapcraftResult.Snapcraft != nil {
+				printSnapcraftResult(snapcraftResult.Snapcraft, false)
+				panic(&exitStatus{snapcraftResult.Snapcraft.ExitCode})
 			}
 			return nil
 		}
 
-		// Phase 2: interactive test against the build's workspace.
-		testProcess, err := cli.TestInteractive(&client.TestOptions{
-			BuildID:     buildResult.Build.ID,
+		// Phase 2: interactive spread against the run's workspace.
+		spreadProcess, err := cli.SpreadInteractive(&client.SpreadOptions{
+			SnapcraftID: snapcraftResult.Snapcraft.ID,
 			Timeout:     timeout,
 			Stdin:       debugOpts.stdin,
 			Stdout:      debugOpts.stdout,
@@ -249,23 +250,23 @@ func executeDebugTest(cli *client.Client, sourcePath string, build bool, buildID
 			return err
 		}
 
-		testResult, err := runDebugProcess(cli, testProcess, debugOpts)
+		spreadResult, err := runDebugProcess(cli, spreadProcess, debugOpts)
 		if err != nil {
 			return err
 		}
 
-		if testResult.Test != nil {
-			printTestResult(testResult.Test, false)
-			if testResult.Test.ExitCode != 0 {
-				panic(&exitStatus{testResult.Test.ExitCode})
+		if spreadResult.Spread != nil {
+			printSpreadResult(spreadResult.Spread, false)
+			if spreadResult.Spread.ExitCode != 0 {
+				panic(&exitStatus{spreadResult.Spread.ExitCode})
 			}
 		}
 		return nil
 	}
 
-	process, err := cli.TestInteractive(&client.TestOptions{
+	process, err := cli.SpreadInteractive(&client.SpreadOptions{
 		SourcePath:  sourcePath,
-		BuildID:     buildID,
+		SnapcraftID: snapcraftID,
 		Timeout:     timeout,
 		Stdin:       debugOpts.stdin,
 		Stdout:      debugOpts.stdout,
@@ -284,10 +285,10 @@ func executeDebugTest(cli *client.Client, sourcePath string, build bool, buildID
 		return err
 	}
 
-	if result.Test != nil {
-		printTestResult(result.Test, false)
-		if result.Test.ExitCode != 0 {
-			panic(&exitStatus{result.Test.ExitCode})
+	if result.Spread != nil {
+		printSpreadResult(result.Spread, false)
+		if result.Spread.ExitCode != 0 {
+			panic(&exitStatus{result.Spread.ExitCode})
 		}
 	}
 	return nil

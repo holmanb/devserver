@@ -22,18 +22,18 @@ import (
 )
 
 const (
-	// BuildTaskKind is the task kind that builds a snap with snapcraft.
-	BuildTaskKind = "build"
-	// TestTaskKind is the task kind that runs spread tests.
-	TestTaskKind = "test"
+	// SnapcraftTaskKind is the task kind that builds a snap with snapcraft.
+	SnapcraftTaskKind = "snapcraft"
+	// SpreadTaskKind is the task kind that runs spread tests.
+	SpreadTaskKind = "spread"
 
-	// maxBuildRetries is the maximum number of times a failed snapcraft
+	// maxSnapcraftRetries is the maximum number of times a failed snapcraft
 	// build will be retried after running "snapcraft clean".
-	maxBuildRetries = 1
+	maxSnapcraftRetries = 1
 )
 
-// BuildArgs holds the arguments for a build request.
-type BuildArgs struct {
+// SnapcraftArgs holds the arguments for a snapcraft request.
+type SnapcraftArgs struct {
 	// SourceTarball is the path to the uploaded source tarball on disk.
 	SourceTarball string
 	// Timeout is the optional overall timeout for the operation.
@@ -50,16 +50,17 @@ type BuildArgs struct {
 	Height int
 }
 
-// TestArgs holds the arguments for a test request. Exactly one of
-// SourceTarball or BuildID must be set: a test either uploads its own
-// source tree or runs against the workspace of a completed build.
-type TestArgs struct {
+// SpreadArgs holds the arguments for a spread request. Exactly one of
+// SourceTarball or SnapcraftID must be set: a spread run either uploads
+// its own source tree or runs against the workspace of a completed
+// snapcraft run.
+type SpreadArgs struct {
 	// SourceTarball is the path to the uploaded source tarball on disk.
-	// Mutually exclusive with BuildID.
+	// Mutually exclusive with SnapcraftID.
 	SourceTarball string
-	// BuildID is the change ID of a completed build whose workspace the
-	// tests run in. Mutually exclusive with SourceTarball.
-	BuildID string
+	// SnapcraftID is the change ID of a completed snapcraft run whose
+	// workspace the tests run in. Mutually exclusive with SourceTarball.
+	SnapcraftID string
 	// Timeout is the optional overall timeout for the operation.
 	Timeout time.Duration
 	// Interactive enables interactive mode, allowing stdin to be forwarded
@@ -74,8 +75,9 @@ type TestArgs struct {
 	Height int
 }
 
-// buildSetup is stored in the state cache to specify the args for a build.
-type buildSetup struct {
+// snapcraftSetup is stored in the state cache to specify the args for a
+// snapcraft run.
+type snapcraftSetup struct {
 	SourceTarball string
 	Timeout       time.Duration
 	RetryCount    int
@@ -85,10 +87,11 @@ type buildSetup struct {
 	Height        int
 }
 
-// testSetup is stored in the state cache to specify the args for a test.
-type testSetup struct {
+// spreadSetup is stored in the state cache to specify the args for a
+// spread run.
+type spreadSetup struct {
 	SourceTarball string
-	BuildID       string
+	SnapcraftID   string
 	Timeout       time.Duration
 	Interactive   bool
 	Terminal      bool
@@ -96,25 +99,25 @@ type testSetup struct {
 	Height        int
 }
 
-// buildSetupKey is used as a cache key for the build setup.
-type buildSetupKey struct {
+// snapcraftSetupKey is used as a cache key for the snapcraft setup.
+type snapcraftSetupKey struct {
 	taskID string
 }
 
-// testSetupKey is used as a cache key for the test setup.
-type testSetupKey struct {
+// spreadSetupKey is used as a cache key for the spread setup.
+type spreadSetupKey struct {
 	taskID string
 }
 
-// Build creates a task that builds the source with snapcraft. The snap
-// artifact remains in the change's workspace after the build completes.
-func Build(st *state.State, args *BuildArgs) (*state.TaskSet, error) {
+// Snapcraft creates a task that builds the source with snapcraft. The snap
+// artifact remains in the change's workspace after the run completes.
+func Snapcraft(st *state.State, args *SnapcraftArgs) (*state.TaskSet, error) {
 	if args.SourceTarball == "" {
 		return nil, fmt.Errorf("must specify source tarball path")
 	}
 
-	buildTask := st.NewTask(BuildTaskKind, "Build source with snapcraft")
-	setup := &buildSetup{
+	snapcraftTask := st.NewTask(SnapcraftTaskKind, "Build source with snapcraft")
+	setup := &snapcraftSetup{
 		SourceTarball: args.SourceTarball,
 		Timeout:       args.Timeout,
 		Interactive:   args.Interactive,
@@ -122,29 +125,29 @@ func Build(st *state.State, args *BuildArgs) (*state.TaskSet, error) {
 		Width:         args.Width,
 		Height:        args.Height,
 	}
-	st.Cache(buildSetupKey{buildTask.ID()}, setup)
+	st.Cache(snapcraftSetupKey{snapcraftTask.ID()}, setup)
 
-	return state.NewTaskSet(buildTask), nil
+	return state.NewTaskSet(snapcraftTask), nil
 }
 
-// Test creates a task that runs spread tests, either against an uploaded
-// source tree or in the workspace of a completed build.
-func Test(st *state.State, args *TestArgs) (*state.TaskSet, error) {
-	if (args.SourceTarball == "") == (args.BuildID == "") {
-		return nil, fmt.Errorf("must specify exactly one of source tarball path or build ID")
+// Spread creates a task that runs spread tests, either against an uploaded
+// source tree or in the workspace of a completed snapcraft run.
+func Spread(st *state.State, args *SpreadArgs) (*state.TaskSet, error) {
+	if (args.SourceTarball == "") == (args.SnapcraftID == "") {
+		return nil, fmt.Errorf("must specify exactly one of source tarball path or snapcraft ID")
 	}
 
-	testTask := st.NewTask(TestTaskKind, "Run spread tests")
-	setup := &testSetup{
+	spreadTask := st.NewTask(SpreadTaskKind, "Run spread tests")
+	setup := &spreadSetup{
 		SourceTarball: args.SourceTarball,
-		BuildID:       args.BuildID,
+		SnapcraftID:   args.SnapcraftID,
 		Timeout:       args.Timeout,
 		Interactive:   args.Interactive,
 		Terminal:      args.Terminal,
 		Width:         args.Width,
 		Height:        args.Height,
 	}
-	st.Cache(testSetupKey{testTask.ID()}, setup)
+	st.Cache(spreadSetupKey{spreadTask.ID()}, setup)
 
-	return state.NewTaskSet(testTask), nil
+	return state.NewTaskSet(spreadTask), nil
 }
