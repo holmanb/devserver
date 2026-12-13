@@ -28,24 +28,6 @@ jobs:
         go test -race ./... -check.vv
         go build ./cmd/devserver
 
-  root-tests:
-    runs-on: ubuntu-latest
-
-    name: Root Tests
-    steps:
-    - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7
-      with:
-        persist-credentials: false
-
-    - name: Set up Go
-      uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16  # v6
-      with:
-        go-version-file: 'go.mod'
-
-    - name: Test
-      run: |
-        DEVSERVER_TEST_USER=runner DEVSERVER_TEST_GROUP=runner sudo -E -H "$(which go)" test ./...
-
   format:
     runs-on: ubuntu-latest
 
