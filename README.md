@@ -103,7 +103,6 @@ To change the port, re-run the script with `HTTP_ADDR` set (for example
 | `DEVSERVER`         | daemon  | Data directory (state is kept here)                       |
 | `DEVSERVER_HTTP`    | daemon  | Address for the HTTP API, e.g. `:8000` (same as `--http`) |
 | `DEVSERVER_BASEURL` | client  | Base URL of the remote daemon                             |
-| `DEVSERVER_RETENTION` | daemon | How long completed builds are kept (Go duration; default `168h`; `0` = forever) |
 
 ## Hacking and development
 

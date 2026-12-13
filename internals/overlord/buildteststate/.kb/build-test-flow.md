@@ -67,9 +67,7 @@ IMPORTANT: Read the `.kb/agents.md` file.
 
 - `Ensure()` runs `sweepExpiredWorkspaces` at most once per hour
   (`sweepInterval`), removing workspaces whose dir mtime is older than
-  `Retention`. Default 7 days (`DefaultRetention`); `DEVSERVER_RETENTION`
-  overrides (Go duration, `0` = keep forever, invalid values are logged
-  and ignored by the overlord).
+  24 hours (`retention`, a fixed constant — not configurable).
 - The mtime check also cleans orphaned directories left by a state wipe.
 
 ## Testing seams

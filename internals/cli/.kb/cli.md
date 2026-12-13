@@ -42,7 +42,6 @@ last.
 | `DEVSERVER_COPY_ONCE` | run | Seed an empty data dir from this path |
 | `DEVSERVER_DEBUG` | logger | `1` enables debug logging |
 | `DEVSERVER_REBOOT_DELAY` | daemon | Tests only |
-| `DEVSERVER_RETENTION` | daemon | Workspace retention (Go duration; default 7d; `0` = keep forever) |
 
 ## Exit codes
 

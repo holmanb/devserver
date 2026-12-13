@@ -38,8 +38,9 @@ const (
 	// sweepInterval is how often the retention sweep runs at most.
 	sweepInterval = time.Hour
 
-	// DefaultRetention is the default workspace retention period.
-	DefaultRetention = 7 * 24 * time.Hour
+	// retention is how long a completed change's workspace is kept
+	// before being swept.
+	retention = 24 * time.Hour
 )
 
 // Websocket IDs for task streaming output. Websockets are scoped by task
@@ -64,10 +65,6 @@ type BuildTestManager struct {
 	executions     map[string]*buildTestExecution
 	executionsCond *sync.Cond
 
-	// Retention is how long a completed change's workspace is kept
-	// before being swept. Zero means keep forever.
-	Retention time.Duration
-
 	// lastSweep is when the retention sweep last ran.
 	lastSweep time.Time
 }
@@ -85,24 +82,6 @@ type buildTestExecution struct {
 	websocketsLock   sync.Mutex
 	ioConnected      chan struct{}
 	controlConnected chan struct{} // closed when control websocket is connected
-}
-
-// RetentionFromEnv reads DEVSERVER_RETENTION and returns the workspace
-// retention period. An unset or empty variable yields DefaultRetention;
-// "0" disables sweeping (keep forever).
-func RetentionFromEnv() (time.Duration, error) {
-	s := os.Getenv("DEVSERVER_RETENTION")
-	if s == "" {
-		return DefaultRetention, nil
-	}
-	d, err := time.ParseDuration(s)
-	if err != nil {
-		return 0, fmt.Errorf("cannot parse %q: %w", s, err)
-	}
-	if d < 0 {
-		return 0, fmt.Errorf("must not be negative: %q", s)
-	}
-	return d, nil
 }
 
 // NewManager creates a new BuildTestManager.
@@ -155,9 +134,6 @@ func NewManager(buildTestDir string, runner *state.TaskRunner) *BuildTestManager
 // Ensure is part of the overlord.StateManager interface. It runs the
 // retention sweep at most once per sweepInterval.
 func (m *BuildTestManager) Ensure() error {
-	if m.Retention <= 0 {
-		return nil
-	}
 	now := time.Now()
 	if !m.lastSweep.IsZero() && now.Sub(m.lastSweep) < sweepInterval {
 		return nil
@@ -181,7 +157,7 @@ func (m *BuildTestManager) sweepExpiredWorkspaces(now time.Time) {
 		return
 	}
 
-	cutoff := now.Add(-m.Retention)
+	cutoff := now.Add(-retention)
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
