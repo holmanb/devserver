@@ -35,7 +35,7 @@ notices, checks, or log forwarding. Just `run`, `changes`, `tasks`, and
 On the build machine, start the server:
 
 ```bash
-$ DEVSERVER=~/.local/share/buildtest/default ./buildtest run --http=:8000 -v --create-dirs
+$ DEVSERVER=~/.local/share/devserver/default ./devserver run --http=:8000 -v --create-dirs
 ```
 
 Then, from a machine with the source tree, run the client:
@@ -60,16 +60,16 @@ To run the daemon under your user session, listening on port 8000:
 $ systemd/install.sh
 ```
 
-The script builds the binary, installs it to `~/bin/buildtest`, installs the
-user unit to `~/.config/systemd/user/buildtest.service`, and enables and starts
-the service. The daemon's state is kept in `~/.local/share/buildtest/default`.
+The script builds the binary, installs it to `~/bin/devserver`, installs the
+user unit to `~/.config/systemd/user/devserver.service`, and enables and starts
+the service. The daemon's state is kept in `~/.local/share/devserver/default`.
 
 Useful commands:
 
 ```bash
-$ systemctl --user status buildtest
-$ journalctl --user -u buildtest        # daemon logs
-$ systemctl --user edit buildtest      # override DEVSERVER or the port
+$ systemctl --user status devserver
+$ journalctl --user -u devserver        # daemon logs
+$ systemctl --user edit devserver      # override DEVSERVER or the port
 ```
 
 To change the port, re-run the script with `HTTP_ADDR` set (for example
@@ -87,7 +87,7 @@ To change the port, re-run the script with `HTTP_ADDR` set (for example
 ## Hacking and development
 
 See [HACKING.md](HACKING.md) for how to run and hack on the codebase. In short,
-use `go run ./cmd/buildtest`.
+use `go run ./cmd/devserver`.
 
 ## Contributing
 

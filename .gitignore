@@ -1,11 +1,11 @@
 _build/
-cmd/buildtest/buildtest
+cmd/devserver/devserver
 cmd/version_generated.go
 cmd/VERSION
 *.swp
 *.swo
 .idea
 .vscode
-/buildtest
+/devserver
 dist/
 *.test

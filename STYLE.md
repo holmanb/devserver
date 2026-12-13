@@ -398,7 +398,7 @@ For example, if the user passes a source directory that doesn't exist, be specif
 For another example:
 
 - Avoid: `fmt.Println("Setup failed with error:", err)`
-- Prefer: `fmt.Println("Cannot build buildtest binary:", err)`
+- Prefer: `fmt.Println("Cannot build devserver binary:", err)`
 
 ### Be consistent
 
@@ -507,7 +507,7 @@ Put effort into test names. Use meaningful, precise names that follow the conven
 
 Use `foo`, `bar`, `baz`, `qux`, `quux`, and other metasyntactic variables and placeholder names in tests.
 
-However, check existing code and be consistent: If existing tests use "alice" and "bob" or meaningful variable names like `buildtest-service-name`, follow the convention. Conversely, do not use very specific names that actually mean something when it's just a generic name.
+However, check existing code and be consistent: If existing tests use "alice" and "bob" or meaningful variable names like `devserver-service-name`, follow the convention. Conversely, do not use very specific names that actually mean something when it's just a generic name.
 
 ### Copy-paste
 
@@ -552,7 +552,7 @@ If a test should not continue at a certain point, use `t.Fatalf` instead of `t.E
 Complex tests should have a verbose comment describing what they are testing. Example:
 
 ```go
-// TestCreateDirs tests that Devserver will create the buildtest directory on startup
+// TestCreateDirs tests that Devserver will create the devserver directory on startup
 // with the `--create-dirs` option.
 func TestCreateDirs(t *testing.T) {
 	tmpDir := t.TempDir()

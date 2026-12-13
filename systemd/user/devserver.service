@@ -5,30 +5,30 @@
 # which copies the unit to ~/.config/systemd/user/ and enables it.
 #
 # Usage:
-#   systemctl --user start buildtest
-#   systemctl --user status buildtest
-#   systemctl --user stop buildtest
+#   systemctl --user start devserver
+#   systemctl --user status devserver
+#   systemctl --user stop devserver
 #
 # Configuration:
 #   Override the Devserver directory or HTTP address with a drop-in:
-#     systemctl --user edit buildtest
+#     systemctl --user edit devserver
 #     [Service]
-#     Environment=DEVSERVER=/path/to/buildtest-dir
+#     Environment=DEVSERVER=/path/to/devserver-dir
 #     Environment=DEVSERVER_HTTP=127.0.0.1:8000
 
 [Unit]
 Description=Devserver daemon
-Documentation=https://github.com/holmanb/buildtest
+Documentation=https://github.com/holmanb/devserver
 
 [Service]
 Type=notify
 
-# Devserver directory defaults to ~/.local/share/buildtest/default for user
+# Devserver directory defaults to ~/.local/share/devserver/default for user
 # services. Override with DEVSERVER= in a drop-in file (see above).
-Environment=DEVSERVER=%h/.local/share/buildtest/default
+Environment=DEVSERVER=%h/.local/share/devserver/default
 
 # Create the Devserver directory on first start and listen on port 8000.
-ExecStart=%h/bin/buildtest run --create-dirs --http :8000
+ExecStart=%h/bin/devserver run --create-dirs --http :8000
 
 # Restart on failure, but not on clean exit or the special restart exit
 # codes that Devserver uses to signal service/check failure restarts.

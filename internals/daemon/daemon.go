@@ -149,10 +149,10 @@ type Daemon struct {
 	overlord        *overlord.Overlord
 	state           *state.State
 	generalListener net.Listener
-	httpListener  net.Listener
-	serve         *http.Server
-	tomb          tomb.Tomb
-	router        *mux.Router
+	httpListener    net.Listener
+	serve           *http.Server
+	tomb            tomb.Tomb
+	router          *mux.Router
 
 	// set to what kind of restart was requested (if any)
 	requestedRestart restart.RestartType
@@ -569,7 +569,7 @@ func (d *Daemon) Stop(sigCh chan<- os.Signal) error {
 	if err != nil {
 		// do not stop the shutdown even if the tomb errors
 		// because we already scheduled a slow shutdown and
-			// exiting here will just restart devserver (via systemd)
+		// exiting here will just restart devserver (via systemd)
 		// which will lead to confusing results.
 		if requestedRestart == restart.RestartSystem {
 			logger.Noticef("WARNING: cannot stop daemon: %v", err)
@@ -768,12 +768,12 @@ func (d *Daemon) RebootDidNotHappen(st *state.State) error {
 		// might get rolled back!!
 		restart.ClearReboot(st)
 		clearReboot(st)
-				logger.Noticef("Devserver was restarted while a system restart was expected, devserver retried to schedule and waited again for a system restart %d times and is giving up", rebootMaxTentatives)
+		logger.Noticef("Devserver was restarted while a system restart was expected, devserver retried to schedule and waited again for a system restart %d times and is giving up", rebootMaxTentatives)
 		return nil
 	}
 	st.Set("daemon-system-restart-tentative", nTentative)
 	d.state = st
-		logger.Noticef("Devserver was restarted while a system restart was expected, devserver will try to schedule and wait for a system restart again (tenative %d/%d)", nTentative, rebootMaxTentatives)
+	logger.Noticef("Devserver was restarted while a system restart was expected, devserver will try to schedule and wait for a system restart again (tenative %d/%d)", nTentative, rebootMaxTentatives)
 	return errExpectedReboot
 }
 
@@ -783,7 +783,7 @@ func New(opts *Options) (*Daemon, error) {
 	}
 
 	ovldOptions := overlord.Options{
-		BuildTestDir:      opts.Dir,
+		BuildTestDir:   opts.Dir,
 		RestartHandler: d,
 		ServiceOutput:  opts.ServiceOutput,
 		Extension:      opts.OverlordExtension,
@@ -841,4 +841,3 @@ func getListener(socketPath string, listenerMap map[string]net.Listener) (net.Li
 
 	return listener, nil
 }
-

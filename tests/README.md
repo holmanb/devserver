@@ -1,6 +1,6 @@
 # Devserver Integration Tests
 
-This directory holds a suite of integration tests for end-to-end tests of things like buildtest run. They use the standard go test runner, but are only executed if you set the integration build constraint.
+This directory holds a suite of integration tests for end-to-end tests of things like devserver run. They use the standard go test runner, but are only executed if you set the integration build constraint.
 
 ## Run Tests
 
@@ -10,10 +10,10 @@ go test -count=1 -tags=integration ./tests/
 
 The above command will build Devserver first, then run tests with it.
 
-To use an existing Devserver binary rather than building one, you can explicitly set the flag `-buildtestbin`. For example, the following command will use a pre-built Devserver at `/home/ubuntu/buildtest`:
+To use an existing Devserver binary rather than building one, you can explicitly set the flag `-devserverbin`. For example, the following command will use a pre-built Devserver at `/home/ubuntu/devserver`:
 
 ```bash
-go test -v -count=1 -tags=integration ./tests -buildtestbin=/home/ubuntu/buildtest
+go test -v -count=1 -tags=integration ./tests -devserverbin=/home/ubuntu/devserver
 ```
 
 ## Developing

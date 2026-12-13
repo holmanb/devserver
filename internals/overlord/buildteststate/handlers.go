@@ -409,9 +409,9 @@ func runCommandBuffered(name string, dir string, ctx context.Context, extraArgs 
 
 // buildTestCommand represents a command sent over the control websocket.
 type buildTestCommand struct {
-	Command string                `json:"command"`
-	Signal  *buildTestSignalArgs  `json:"signal,omitempty"`
-	Resize  *buildTestResizeArgs  `json:"resize,omitempty"`
+	Command string               `json:"command"`
+	Signal  *buildTestSignalArgs `json:"signal,omitempty"`
+	Resize  *buildTestResizeArgs `json:"resize,omitempty"`
 }
 
 type buildTestSignalArgs struct {
@@ -792,6 +792,7 @@ func (m *BuildTestManager) runCommandInteractive(name string, dir string, ctx co
 }
 
 var endCommandJSON = []byte(`{"command":"end"}`)
+
 const maxOutputSize = 10 * 1024 * 1024 // 10MB
 
 // limitWriter is an io.Writer that limits the total bytes written.

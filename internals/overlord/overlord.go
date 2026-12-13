@@ -92,7 +92,7 @@ const (
 // of all available state managers and related helpers.
 type Overlord struct {
 	buildTestDir string
-	stateEng  *StateEngine
+	stateEng     *StateEngine
 
 	// ensure loop
 	loopTomb    tomb.Tomb
@@ -119,10 +119,10 @@ type Overlord struct {
 func New(opts *Options) (*Overlord, error) {
 
 	o := &Overlord{
-		buildTestDir:   opts.BuildTestDir,
-		inited:      true,
-		extension:   opts.Extension,
-		loopProceed: make(chan struct{}),
+		buildTestDir: opts.BuildTestDir,
+		inited:       true,
+		extension:    opts.Extension,
+		loopProceed:  make(chan struct{}),
 	}
 
 	if !filepath.IsAbs(o.buildTestDir) {
@@ -225,7 +225,7 @@ func loadState(curBootID, statePath string, restartHandler restart.Handler, back
 	timings := timing.Start("", "", map[string]string{"startup": "load-state"})
 
 	if !osutil.FileExists(statePath) {
-			// fail fast, mostly interesting for tests, this dir is set up by devserver
+		// fail fast, mostly interesting for tests, this dir is set up by devserver
 		stateDir := filepath.Dir(statePath)
 		if !osutil.IsDirectory(stateDir) {
 			return nil, nil, fmt.Errorf("fatal: directory %q must be present", stateDir)

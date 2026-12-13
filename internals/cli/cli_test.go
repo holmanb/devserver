@@ -25,10 +25,10 @@ func Test(t *testing.T) {
 
 type BaseDevserverSuite struct {
 	testutil.BaseTest
-	stdin     *bytes.Buffer
-	stdout    *bytes.Buffer
-	stderr    *bytes.Buffer
-	password  string
+	stdin        *bytes.Buffer
+	stdout       *bytes.Buffer
+	stderr       *bytes.Buffer
+	password     string
 	buildTestDir string
 
 	AuthFile string

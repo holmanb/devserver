@@ -9,7 +9,7 @@ IMPORTANT: Read the `.kb/agents.md` file.
 
 # Concepts
 
-## Unit design (`systemd/user/buildtest.service`)
+## Unit design (`systemd/user/devserver.service`)
 
 - `Type=notify` works because the daemon calls `sd_notify("READY=1")` from the
   main process (`internals/daemon/daemon.go`, `Start`), so the default
@@ -30,14 +30,14 @@ IMPORTANT: Read the `.kb/agents.md` file.
 The daemon does NOT support systemd socket activation: `Daemon.Init` builds
 an empty listener map and never consumes `SD_LISTEN_FDS`; it always calls
 `net.Listen` itself (for both the Unix socket and `--http`). A
-`buildtest.socket` unit would hold port 8000 while the daemon's own listen
+`devserver.socket` unit would hold port 8000 while the daemon's own listen
 fails. Socket activation would require wiring `sd_listen_fds` into
 `getListener` (see `internals/daemon/daemon.go`).
 
 ## Install script (`systemd/install.sh`)
 
-- POSIX sh, shellcheck-clean. Builds `./cmd/buildtest` if needed, installs to
-  `~/bin/buildtest` (unit expects `%h/bin/buildtest`), copies the unit to
+- POSIX sh, shellcheck-clean. Builds `./cmd/devserver` if needed, installs to
+  `~/bin/devserver` (unit expects `%h/bin/devserver`), copies the unit to
   `~/.config/systemd/user/`, then `daemon-reload` + `enable --now`.
 - `--dest-dir <dir>` (or `DEST_DIR`) stages `bin/` + `.config/systemd/user/`
   under a directory for packaging, without touching systemd.
@@ -48,8 +48,11 @@ fails. Socket activation would require wiring `sd_listen_fds` into
 
 ## Changelog
 
-- **2026-11-25** - Rewrote `buildtest.service` (added `[Install]`,
+- **2026-12-13** - Renamed project buildtest -> devserver: unit is now
+  `devserver.service`, binary installs to `~/bin/devserver`, state dir is
+  `~/.local/share/devserver/default`, env var is `DEVSERVER` (was `BUILDTEST`).
+- **2026-11-25** - Rewrote `devserver.service` (added `[Install]`,
   `RestartForceExitStatus`, dropped `NotifyAccess=all` and
-  `SuccessExitStatus`); deleted `buildtest.socket` (no socket-activation
+  `SuccessExitStatus`); deleted `devserver.socket` (no socket-activation
   support) and stale `pebble.*` units; added `systemd/install.sh`; documented
   the service in the README.

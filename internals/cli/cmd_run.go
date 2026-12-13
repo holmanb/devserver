@@ -51,8 +51,8 @@ var sharedRunEnterArgsHelp = map[string]string{
 }
 
 type cmdRun struct {
-	socketPath string
-	buildTestDir  string
+	socketPath   string
+	buildTestDir string
 
 	sharedRunEnterOpts
 }
@@ -65,8 +65,8 @@ func init() {
 		ArgsHelp:    sharedRunEnterArgsHelp,
 		New: func(opts *CmdOptions) flags.Commander {
 			return &cmdRun{
-				socketPath: opts.SocketPath,
-				buildTestDir:  opts.BuildTestDir,
+				socketPath:   opts.SocketPath,
+				buildTestDir: opts.BuildTestDir,
 			}
 		},
 	})

@@ -50,10 +50,10 @@ var ErrExtraArgs = fmt.Errorf("too many arguments for command")
 
 // CmdOptions exposes state made accessible during command execution.
 type CmdOptions struct {
-	Client     *client.Client
-	Parser     *flags.Parser
-	BuildTestDir  string
-	SocketPath string
+	Client       *client.Client
+	Parser       *flags.Parser
+	BuildTestDir string
+	SocketPath   string
 }
 
 // CmdInfo holds information needed by the CLI to execute commands and
@@ -147,9 +147,9 @@ type defaultOptions struct {
 }
 
 type ParserOptions struct {
-	Client     *client.Client
-	BuildTestDir  string
-	SocketPath string
+	Client       *client.Client
+	BuildTestDir string
+	SocketPath   string
 }
 
 // Parser creates and populates a fresh parser.
@@ -177,10 +177,10 @@ func Parser(opts *ParserOptions) *flags.Parser {
 	// Add all commands
 	for _, c := range commands {
 		obj := c.New(&CmdOptions{
-			Client:     opts.Client,
-			Parser:     parser,
-			BuildTestDir:  opts.BuildTestDir,
-			SocketPath: opts.SocketPath,
+			Client:       opts.Client,
+			Parser:       parser,
+			BuildTestDir: opts.BuildTestDir,
+			SocketPath:   opts.SocketPath,
 		})
 
 		cmd, err := parser.Command.AddCommand(c.Name, applyPersonality(c.Summary), applyPersonality(strings.TrimSpace(c.Description)), obj)
@@ -263,7 +263,7 @@ type RunOptions struct {
 	// is also used as the Unix domain socket path for the listening socket
 	ClientConfig *client.Config
 	Logger       logger.Logger
-	BuildTestDir    string
+	BuildTestDir string
 }
 
 // withDefaultRunOptions creates a copy of the supplied RunOptions and then
@@ -324,9 +324,9 @@ func Run(options *RunOptions) error {
 		return fmt.Errorf("cannot create client: %v", err)
 	}
 	parser := Parser(&ParserOptions{
-		Client:     cli,
-		BuildTestDir:  localOptions.BuildTestDir,
-		SocketPath: localOptions.ClientConfig.Socket,
+		Client:       cli,
+		BuildTestDir: localOptions.BuildTestDir,
+		SocketPath:   localOptions.ClientConfig.Socket,
 	})
 	xtra, err := parser.Parse()
 	if err != nil {

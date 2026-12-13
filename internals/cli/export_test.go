@@ -117,8 +117,8 @@ func ParserForTest() *flags.Parser {
 	runOpts := RunOptionsForTest()
 
 	return Parser(&ParserOptions{
-		Client:     Client(),
-		SocketPath: runOpts.ClientConfig.Socket,
-		BuildTestDir:  runOpts.BuildTestDir,
+		Client:       Client(),
+		SocketPath:   runOpts.ClientConfig.Socket,
+		BuildTestDir: runOpts.BuildTestDir,
 	})
 }

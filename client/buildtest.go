@@ -30,9 +30,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/holmanb/devserver/internals/logger"
 	"github.com/holmanb/devserver/internals/wsutil"
-	"github.com/gorilla/websocket"
 )
 
 // BuildTestOptions holds the options for a build-test request.
@@ -78,8 +78,8 @@ type BuildTestOptions struct {
 
 // BuildTestResult holds the result of a build-test request.
 type BuildTestResult struct {
-	Build BuildResult  `json:"build" yaml:"build"`
-	Run   *RunResult   `json:"run,omitempty" yaml:"run,omitempty"`
+	Build BuildResult `json:"build" yaml:"build"`
+	Run   *RunResult  `json:"run,omitempty" yaml:"run,omitempty"`
 }
 
 // BuildResult holds the result of the build step.
@@ -481,9 +481,9 @@ type BuildTestProcess struct {
 
 // buildTestCommand represents a command sent over the control websocket.
 type buildTestCommand struct {
-	Command string                `json:"command"`
-	Signal  *buildTestSignalArgs  `json:"signal,omitempty"`
-	Resize  *buildTestResizeArgs  `json:"resize,omitempty"`
+	Command string               `json:"command"`
+	Signal  *buildTestSignalArgs `json:"signal,omitempty"`
+	Resize  *buildTestResizeArgs `json:"resize,omitempty"`
 }
 
 type buildTestSignalArgs struct {

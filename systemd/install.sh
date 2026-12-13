@@ -1,8 +1,8 @@
 #!/bin/sh
 # Install Devserver as a systemd user service.
 #
-# Builds the buildtest binary (if not already installed), installs it to
-# ~/bin/buildtest, copies the user unit to ~/.config/systemd/user/, then
+# Builds the devserver binary (if not already installed), installs it to
+# ~/bin/devserver, copies the user unit to ~/.config/systemd/user/, then
 # enables and starts the service. The daemon listens on port 8000.
 #
 # Usage:
@@ -22,7 +22,7 @@ set -e
 SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 REPO_DIR=$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd)
 
-BIN_NAME=buildtest
+BIN_NAME=devserver
 SERVICE_NAME=${BIN_NAME}.service
 HTTP_ADDR=${HTTP_ADDR:-:8000}
 

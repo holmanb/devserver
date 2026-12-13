@@ -44,8 +44,8 @@ const (
 	WsBuildControl = "build-control" // signal/resize commands (interactive mode)
 	WsRunStdout    = "run-stdout"
 	WsRunStderr    = "run-stderr"
-	WsRunStdio     = "run-stdio"     // bidirectional: stdin + stdout (interactive mode)
-	WsRunControl   = "run-control"   // signal/resize commands (interactive mode)
+	WsRunStdio     = "run-stdio"   // bidirectional: stdin + stdout (interactive mode)
+	WsRunControl   = "run-control" // signal/resize commands (interactive mode)
 )
 
 var websocketUpgrader = websocket.Upgrader{
@@ -79,7 +79,7 @@ type buildTestExecution struct {
 // NewManager creates a new BuildTestManager.
 func NewManager(buildTestDir string, runner *state.TaskRunner) *BuildTestManager {
 	manager := &BuildTestManager{
-		buildTestDir:      buildTestDir,
+		buildTestDir:   buildTestDir,
 		executions:     make(map[string]*buildTestExecution),
 		executionsCond: sync.NewCond(&sync.Mutex{}),
 	}

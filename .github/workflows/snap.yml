@@ -51,12 +51,12 @@ jobs:
           path: |
             ~/.cache/snapcraft/log/
             ~/.local/state/snapcraft/log/
-            buildtest_*.txt
+            devserver_*.txt
 
       - name: Attach ${{ steps.build-snap.outputs.snap }} to GH workflow execution
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7
         with:
-          name: buildtest-snap-amd64
+          name: devserver-snap-amd64
           path: ${{ steps.build-snap.outputs.snap }}
 
   remote-build:
@@ -87,7 +87,7 @@ jobs:
           mkdir -p $lp_creds_path
           echo "$LP_CREDENTIALS" > ${lp_creds_path}/launchpad-credentials
           git config --global user.email "$DEVSERVER_DEV_MAILING_LIST"
-          git config --global user.name "buildtest-dev"
+          git config --global user.name "devserver-dev"
 
       - name: Set up Go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16  # v6
@@ -113,7 +113,7 @@ jobs:
 
       - name: Rename the logs file, for colons are not allowed in the artifact name
         if: always()
-        run: cat snapcraft-buildtest-*.txt > snapcraft-logs.txt || echo "no log files"
+        run: cat snapcraft-devserver-*.txt > snapcraft-logs.txt || echo "no log files"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7
         if: always()
@@ -122,14 +122,14 @@ jobs:
           path: |
             ~/.cache/snapcraft/log/
             ~/.local/state/snapcraft/log/
-            buildtest_*.txt
+            devserver_*.txt
             snapcraft-logs.txt
 
       - name: Attach ${{ steps.build-snap.outputs.snap }} to GH workflow execution
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7
         if: steps.build-snap.outcome == 'success'
         with:
-          name: buildtest-snap-${{ matrix.arch }}
+          name: devserver-snap-${{ matrix.arch }}
           path: ${{ steps.build-snap.outputs.snap }}
 
   test:
@@ -145,10 +145,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8
         with:
-          pattern: buildtest-snap-amd64
+          pattern: devserver-snap-amd64
 
       - id: get-snap
-        run: echo "filename=$(echo buildtest*${TEST_ON}*.snap)" >> $GITHUB_OUTPUT
+        run: echo "filename=$(echo devserver*${TEST_ON}*.snap)" >> $GITHUB_OUTPUT
 
       - name: Install and test snap
         env:
@@ -158,10 +158,10 @@ jobs:
           sudo snap install --dangerous --classic "$SNAP_FILENAME"
 
           # Make sure it is installed
-          buildtest version --client
+          devserver version --client
 
           # Run smoke test
-          buildtest enter --create-dirs exec echo Hello | grep Hello
+          devserver enter --create-dirs exec echo Hello | grep Hello
 
   release:
     runs-on: ubuntu-latest
@@ -175,12 +175,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8
         with:
-          pattern: buildtest-snap-${{ matrix.arch }}
+          pattern: devserver-snap-${{ matrix.arch }}
 
       - id: get-snap
         env:
           ARCH: ${{ matrix.arch }}
-        run: echo "filename=$(echo buildtest*${ARCH}*.snap)" >> $GITHUB_OUTPUT
+        run: echo "filename=$(echo devserver*${ARCH}*.snap)" >> $GITHUB_OUTPUT
 
       - name: Release snap to ${{ env.DEFAULT_TRACK }}/${{ env.DEFAULT_RISK }}
         uses: snapcore/action-publish@214b86e5ca036ead1668c79afb81e550e6c54d40  # v1
@@ -213,7 +213,7 @@ jobs:
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
         run: |
-          snapcraft status buildtest \
+          snapcraft status devserver \
             --track ${{ env.DEFAULT_TRACK }} --arch ${{ matrix.arch }} \
             | awk 'NR==1 { pos = index($0, "Revision") }  /edge/ { print 0+substr($0, pos) }' \
             > revision.txt
@@ -229,6 +229,6 @@ jobs:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
           REVISION: ${{ steps.get-snap.outputs.revision }}
         run: |
-          snapcraft release buildtest \
+          snapcraft release devserver \
             "${REVISION}" \
             "${TO_TRACK}/${TO_RISK}"

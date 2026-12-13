@@ -8,21 +8,21 @@
 
 Hacking on Devserver is easy. It's written in Go, so install or [download](https://golang.org/dl/) a copy of the latest version of Go. Devserver uses [Go modules](https://golang.org/ref/mod) for managing dependencies, so all of the standard Go tooling just works.
 
-To compile and run Devserver, use the `go run` command on the `cmd/buildtest` directory. The first time you run it, it will download dependencies and build packages, so will take a few seconds (but after that be very fast):
+To compile and run Devserver, use the `go run` command on the `cmd/devserver` directory. The first time you run it, it will download dependencies and build packages, so will take a few seconds (but after that be very fast):
 
 ```
-$ go run ./cmd/buildtest
+$ go run ./cmd/devserver
 Devserver lets you build source and run tests on the system that is
 running the daemon.
 
-Usage: buildtest <command> [<options>...]
+Usage: devserver <command> [<options>...]
 ...
 ```
 
 If you want to build and install the executable to your `~/go/bin` directory (which you may want to add to your path), use `go install`:
 
 ```
-go install ./cmd/buildtest
+go install ./cmd/devserver
 ```
 
 However, during development it's easiest just to use `go run`, as that will automatically recompile if you've made any changes.
@@ -30,24 +30,24 @@ However, during development it's easiest just to use `go run`, as that will auto
 
 ## Running the daemon
 
-To run the Devserver daemon, set the `$DEVSERVER` environment variable and use the `buildtest run` sub-command, something like this:
+To run the Devserver daemon, set the `$DEVSERVER` environment variable and use the `devserver run` sub-command, something like this:
 
 ```
-$ mkdir ~/buildtest
-$ export DEVSERVER=~/buildtest
-$ go run ./cmd/buildtest run --http=:8000
-2021-09-15T01:37:23.962Z [buildtest] Started daemon.
+$ mkdir ~/devserver
+$ export DEVSERVER=~/devserver
+$ go run ./cmd/devserver run --http=:8000
+2021-09-15T01:37:23.962Z [devserver] Started daemon.
 ...
 ```
 
 
 ## Using the CLI client
 
-Then use the Devserver command line client, run one of the other Devserver sub-commands, such as `buildtest changes` (if the server is running in one terminal, do this in another):
+Then use the Devserver command line client, run one of the other Devserver sub-commands, such as `devserver changes` (if the server is running in one terminal, do this in another):
 
 ```
-$ export DEVSERVER=~/buildtest
-$ go run ./cmd/buildtest changes
+$ export DEVSERVER=~/devserver
+$ go run ./cmd/devserver changes
 ID   Status  Spawn                     Ready                     Summary
 ...
 ```
@@ -55,7 +55,7 @@ ID   Status  Spawn                     Ready                     Summary
 To run a build-test job against a remote daemon, set `DEVSERVER_BASEURL`:
 
 ```
-$ DEVSERVER_BASEURL=http://buildhost:8000 go run ./cmd/buildtest build-test ~/src/myproject --stream
+$ DEVSERVER_BASEURL=http://buildhost:8000 go run ./cmd/devserver build-test ~/src/myproject --stream
 ```
 
 
@@ -64,7 +64,7 @@ $ DEVSERVER_BASEURL=http://buildhost:8000 go run ./cmd/buildtest build-test ~/sr
 For debugging, you can also use [curl](https://curl.se/) in unix socket mode to hit the Devserver API:
 
 ```
-$ curl --unix-socket ~/buildtest/.buildtest.socket 'http://localhost/v1/changes' | jq
+$ curl --unix-socket ~/devserver/.devserver.socket 'http://localhost/v1/changes' | jq
   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
                                  Dload  Upload   Total   Spent    Left  Speed
 100   120  100   120    0     0    117k      0 --:--:-- --:--:-- --:--:--  117k
@@ -106,7 +106,7 @@ Devserver imports should be arranged in three groups:
 
 - standard library imports
 - third-party / non-Devserver imports
-- Devserver imports (i.e. those prefixed with `github.com/holmanb/buildtest`)
+- Devserver imports (i.e. those prefixed with `github.com/holmanb/devserver`)
 
 Imports should be sorted alphabetically within each group.
 
@@ -130,8 +130,8 @@ import (
 	"github.com/gorilla/mux"
 	. "gopkg.in/check.v1"
 
-	"github.com/holmanb/buildtest/internals/systemd"
-	"github.com/holmanb/buildtest/internals/testutil"
+	"github.com/holmanb/devserver/internals/systemd"
+	"github.com/holmanb/devserver/internals/testutil"
 )
 ```
 
@@ -156,9 +156,9 @@ Devserver has a suite of Go unit tests, which you can run using the regular `go 
 
 ```
 $ go test ./...
-ok      github.com/holmanb/buildtest/client  (cached)
-?       github.com/holmanb/buildtest/cmd [no test files]
-ok      github.com/holmanb/buildtest/cmd/buildtest  0.095s
+ok      github.com/holmanb/devserver/client  (cached)
+?       github.com/holmanb/devserver/cmd [no test files]
+ok      github.com/holmanb/devserver/cmd/devserver  0.095s
 ...
 ```
 
@@ -166,7 +166,7 @@ To test a single package, simply pass the package path to `go test`:
 
 ```
 $ go test ./internals/cli
-ok      github.com/holmanb/buildtest/internals/cli  0.115s
+ok      github.com/holmanb/devserver/internals/cli  0.115s
 ```
 
 To run a single suite or a single test, pass the suite or test name to the [gocheck](https://labix.org/gocheck) test runner:
@@ -180,20 +180,20 @@ PASS: format_test.go:52: DevserverSuite.TestCanUnicode 0.000s
 OK: 20 passed
 --- PASS: Test (0.02s)
 PASS
-ok      github.com/holmanb/buildtest/internals/cli  0.022s
+ok      github.com/holmanb/devserver/internals/cli  0.022s
 ```
 
 Note that during CI we run the tests with `-race` to catch data races:
 
 ```
 $ go test -race ./...
-ok      github.com/holmanb/buildtest/client  (cached)
+ok      github.com/holmanb/devserver/client  (cached)
 ...
 ```
 
-Devserver also has a suite of integration tests for testing things like `buildtest run`. To run them, use the "integration" build constraint:
+Devserver also has a suite of integration tests for testing things like `devserver run`. To run them, use the "integration" build constraint:
 
 ```
 $ go test -count=1 -tags=integration ./tests/
-ok  	github.com/holmanb/buildtest/tests	4.774s
+ok  	github.com/holmanb/devserver/tests	4.774s
 ```
