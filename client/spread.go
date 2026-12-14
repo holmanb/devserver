@@ -43,14 +43,14 @@ type SnapcraftOptions struct {
 	// Timeout is the optional overall timeout for the operation.
 	Timeout time.Duration
 
-	// Stdout is an optional writer for streaming build stdout output.
-	// If set, output is streamed in real-time via websockets. If nil, output
-	// is captured and returned in the result.
+	// Stdout receives the snapcraft stdout output, streamed in real-time
+	// via websockets. If nil, output is discarded (it is still captured
+	// server-side in the task's api-data).
 	Stdout io.Writer
 
-	// Stderr is an optional writer for streaming build stderr output.
-	// If set, output is streamed in real-time via websockets. If nil, output
-	// is captured and returned in the result.
+	// Stderr receives the snapcraft stderr output, streamed in real-time
+	// via websockets. If nil, output is discarded (it is still captured
+	// server-side in the task's api-data).
 	Stderr io.Writer
 
 	// Stdin is an optional reader for sending input to the build process.
@@ -90,14 +90,14 @@ type SpreadOptions struct {
 	// Timeout is the optional overall timeout for the operation.
 	Timeout time.Duration
 
-	// Stdout is an optional writer for streaming test stdout output.
-	// If set, output is streamed in real-time via websockets. If nil, output
-	// is captured and returned in the result.
+	// Stdout receives the spread stdout output, streamed in real-time via
+	// websockets. If nil, output is discarded (it is still captured
+	// server-side in the task's api-data).
 	Stdout io.Writer
 
-	// Stderr is an optional writer for streaming test stderr output.
-	// If set, output is streamed in real-time via websockets. If nil, output
-	// is captured and returned in the result.
+	// Stderr receives the spread stderr output, streamed in real-time via
+	// websockets. If nil, output is discarded (it is still captured
+	// server-side in the task's api-data).
 	Stderr io.Writer
 
 	// Stdin is an optional reader for sending input to the test process.
@@ -202,15 +202,8 @@ func (client *Client) SnapcraftWithChangeID(opts *SnapcraftOptions) (*SnapcraftR
 		return nil, "", fmt.Errorf("interactive mode is not supported by Snapcraft; use SnapcraftInteractive")
 	}
 
-	if opts.Stdout != nil || opts.Stderr != nil {
-		result, err := client.streamJobResult(resp.ChangeID, "snapcraft", opts.Timeout, opts.Stdout, opts.Stderr)
-		if err != nil {
-			return nil, "", err
-		}
-		return result.Snapcraft, resp.ChangeID, nil
-	}
-
-	result, err := client.waitJobResult(resp.ChangeID, "snapcraft", opts.Timeout)
+	stdout, stderr := jobWriters(opts.Stdout, opts.Stderr)
+	result, err := client.streamJobResult(resp.ChangeID, "snapcraft", opts.Timeout, stdout, stderr)
 	if err != nil {
 		return nil, "", err
 	}
@@ -315,15 +308,8 @@ func (client *Client) Spread(opts *SpreadOptions) (*SpreadResult, error) {
 		return nil, fmt.Errorf("interactive mode is not supported by Spread; use SpreadInteractive")
 	}
 
-	if opts.Stdout != nil || opts.Stderr != nil {
-		result, err := client.streamJobResult(resp.ChangeID, "spread", opts.Timeout, opts.Stdout, opts.Stderr)
-		if err != nil {
-			return nil, err
-		}
-		return result.Spread, nil
-	}
-
-	result, err := client.waitJobResult(resp.ChangeID, "spread", opts.Timeout)
+	stdout, stderr := jobWriters(opts.Stdout, opts.Stderr)
+	result, err := client.streamJobResult(resp.ChangeID, "spread", opts.Timeout, stdout, stderr)
 	if err != nil {
 		return nil, err
 	}
@@ -458,22 +444,17 @@ type JobResult struct {
 	Spread    *SpreadResult
 }
 
-// waitJobResult waits for the change to complete and extracts the result
-// from the task's api-data.
-func (client *Client) waitJobResult(changeID, kind string, timeout time.Duration) (*JobResult, error) {
-	waitOpts := &WaitChangeOptions{}
-	if timeout != 0 {
-		waitOpts.Timeout = timeout + 30*time.Second // extra buffer beyond command timeout
+// jobWriters normalizes the streaming writers: nil becomes io.Discard so
+// the client always connects the task's websockets (the daemon has no
+// buffered-capture fallback).
+func jobWriters(stdout, stderr io.Writer) (io.Writer, io.Writer) {
+	if stdout == nil {
+		stdout = io.Discard
 	}
-	change, err := client.WaitChange(changeID, waitOpts)
-	if err != nil {
-		return nil, fmt.Errorf("cannot wait for %s to complete: %w", kind, err)
+	if stderr == nil {
+		stderr = io.Discard
 	}
-	if change.Err != "" {
-		return nil, errors.New(change.Err)
-	}
-
-	return changeToJobResult(change, kind)
+	return stdout, stderr
 }
 
 // streamJobResult connects to the task's websockets, streams output to the

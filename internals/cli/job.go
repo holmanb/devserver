@@ -118,36 +118,6 @@ func runDebugProcess(cli *client.Client, process *client.JobProcess, debugOpts *
 	return result, nil
 }
 
-func printOutput(label, output string) {
-	if output == "" {
-		fmt.Fprintf(Stdout, "  %s:\n    (none)\n", label)
-	} else {
-		fmt.Fprintf(Stdout, "  %s:\n", label)
-		for _, line := range splitLines(output) {
-			fmt.Fprintf(Stdout, "    %s\n", line)
-		}
-	}
-}
-
-func splitLines(s string) []string {
-	if s == "" {
-		return nil
-	}
-	var lines []string
-	start := 0
-	for i := 0; i < len(s); i++ {
-		if s[i] == '\n' {
-			line := s[start:i]
-			lines = append(lines, line)
-			start = i + 1
-		}
-	}
-	if start < len(s) {
-		lines = append(lines, s[start:])
-	}
-	return lines
-}
-
 func jobControlHandler(process *client.JobProcess, terminal bool, stop <-chan struct{}, sighup chan<- struct{}) {
 	ch := make(chan os.Signal, 10)
 	signal.Notify(ch,

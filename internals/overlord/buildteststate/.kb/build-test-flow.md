@@ -55,8 +55,9 @@ IMPORTANT: Read the `.kb/agents.md` file.
 
 - IDs: `stdout`, `stderr`, `stdio`, `control` — scoped by task in the
   API path, so no phase prefix.
-- Non-interactive: stdout/stderr websockets; if no client connects within
-  5s (`connectTimeout`), execution falls back to buffered capture.
+- Non-interactive: stdout/stderr websockets; the client must connect them
+  within 5s (`connectTimeout`) — there is no buffered-capture fallback,
+  and a task whose websockets never connect fails.
 - Interactive: bidirectional stdio plus a control websocket carrying
   signal/resize JSON commands; a PTY is allocated via `internals/ptyutil`
   when `Terminal` is set.

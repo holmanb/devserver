@@ -28,12 +28,13 @@ directory.
 
 `snapcraft` options:
 
-* `--stream` — stream snapcraft output live
 * `--debug` — interactive mode: allocate a PTY on the server, forward stdin and
   signals (e.g. Ctrl-C), and handle terminal resizing, so you can debug a
   failing build as it happens
 * `--timeout` — timeout for the snapcraft run
 * `--output <file>` — download the built snap after the run completes
+
+Output always streams live from the server.
 
 `spread` options:
 
@@ -41,8 +42,8 @@ directory.
   the fresh run's workspace; if the build fails, the tests are skipped
 * `--snapcraft-id <id>` — run tests in the workspace of an existing completed
   snapcraft run (change ID) instead of uploading source
-* `--stream`, `--debug`, `--timeout` — as above (`--timeout` applies to each
-  phase when building)
+* `--debug`, `--timeout` — as above (`--timeout` applies to each phase when
+  building)
 
 ## Quick start
 
@@ -55,7 +56,7 @@ $ DEVSERVER=~/.local/share/devserver/default ./devserver run --http=:8000 -v --c
 Then, from a machine with the source tree, run the client:
 
 ```bash
-$ DEVSERVER_BASEURL=http://arc.local:8000 $HOME/git/devserver/devserver spread --snapcraft $HOME/git/tako --stream
+$ DEVSERVER_BASEURL=http://arc.local:8000 $HOME/git/devserver/devserver spread --snapcraft $HOME/git/tako
 ```
 
 The client tars up the source directory and uploads it; the daemon then runs:

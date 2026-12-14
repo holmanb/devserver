@@ -46,7 +46,6 @@ type cmdSpread struct {
 	client *client.Client
 
 	Timeout     time.Duration `long:"timeout"`
-	Stream      bool          `long:"stream"`
 	Debug       bool          `long:"debug"`
 	Snapcraft   bool          `long:"snapcraft"`
 	SnapcraftID string        `long:"snapcraft-id"`
@@ -63,7 +62,6 @@ func init() {
 		Description: cmdSpreadDescription,
 		ArgsHelp: map[string]string{
 			"--timeout":      "Timeout for the spread operation (applies to each phase when building)",
-			"--stream":       "Stream spread output in real-time",
 			"--debug":        "Enable interactive debug mode (allocate PTY, forward stdin and signals)",
 			"--snapcraft":    "Build the source with snapcraft first, then run tests in the run's workspace",
 			"--snapcraft-id": "Run tests against the workspace of this snapcraft run (change ID) instead of uploading source",
@@ -99,17 +97,15 @@ func (cmd *cmdSpread) Execute(args []string) error {
 
 	// --snapcraft: upload, build, then test in the fresh run's workspace.
 	if cmd.Snapcraft {
-		return executeSnapcraftAndSpread(cmd.client, sourcePath, cmd.Timeout, cmd.Stream)
+		return executeSnapcraftAndSpread(cmd.client, sourcePath, cmd.Timeout)
 	}
 
 	opts := &client.SpreadOptions{
 		SourcePath:  sourcePath,
 		SnapcraftID: cmd.SnapcraftID,
 		Timeout:     cmd.Timeout,
-	}
-	if cmd.Stream {
-		opts.Stdout = Stdout
-		opts.Stderr = Stderr
+		Stdout:      Stdout,
+		Stderr:      Stderr,
 	}
 
 	result, err := cmd.client.Spread(opts)
@@ -117,7 +113,6 @@ func (cmd *cmdSpread) Execute(args []string) error {
 		return err
 	}
 
-	printSpreadResult(result, cmd.Stream)
 	if result.ExitCode != 0 {
 		panic(&exitStatus{result.ExitCode})
 	}
@@ -127,14 +122,12 @@ func (cmd *cmdSpread) Execute(args []string) error {
 // executeSnapcraftAndSpread chains the snapcraft and spread primitives:
 // upload and build the source, then run tests in the fresh run's
 // workspace.
-func executeSnapcraftAndSpread(cli *client.Client, sourcePath string, timeout time.Duration, stream bool) error {
+func executeSnapcraftAndSpread(cli *client.Client, sourcePath string, timeout time.Duration) error {
 	snapcraftOpts := &client.SnapcraftOptions{
 		SourcePath: sourcePath,
 		Timeout:    timeout,
-	}
-	if stream {
-		snapcraftOpts.Stdout = Stdout
-		snapcraftOpts.Stderr = Stderr
+		Stdout:     Stdout,
+		Stderr:     Stderr,
 	}
 
 	snapcraftResult, snapcraftChangeID, err := cli.SnapcraftWithChangeID(snapcraftOpts)
@@ -144,17 +137,14 @@ func executeSnapcraftAndSpread(cli *client.Client, sourcePath string, timeout ti
 
 	// If the build failed, skip the tests and return the build's exit code.
 	if snapcraftResult.ExitCode != 0 {
-		printSnapcraftResult(snapcraftResult, stream)
 		panic(&exitStatus{snapcraftResult.ExitCode})
 	}
 
 	spreadOpts := &client.SpreadOptions{
 		SnapcraftID: snapcraftChangeID,
 		Timeout:     timeout,
-	}
-	if stream {
-		spreadOpts.Stdout = Stdout
-		spreadOpts.Stderr = Stderr
+		Stdout:      Stdout,
+		Stderr:      Stderr,
 	}
 
 	spreadResult, err := cli.Spread(spreadOpts)
@@ -162,30 +152,10 @@ func executeSnapcraftAndSpread(cli *client.Client, sourcePath string, timeout ti
 		return err
 	}
 
-	if stream {
-		// When streaming, output was already printed in real-time.
-		// Just print the exit codes.
-		fmt.Fprintf(Stdout, "SNAPCRAFT exit code: %d\n", snapcraftResult.ExitCode)
-		fmt.Fprintf(Stdout, "SPREAD exit code: %d\n", spreadResult.ExitCode)
-	} else {
-		printSnapcraftResult(snapcraftResult, false)
-		printSpreadResult(spreadResult, false)
-	}
-
 	if spreadResult.ExitCode != 0 {
 		panic(&exitStatus{spreadResult.ExitCode})
 	}
 	return nil
-}
-
-func printSpreadResult(result *client.SpreadResult, streamed bool) {
-	if streamed {
-		return
-	}
-	fmt.Fprintf(Stdout, "\nSPREAD\n")
-	fmt.Fprintf(Stdout, "  Exit code: %d\n", result.ExitCode)
-	printOutput("Stdout", result.Stdout)
-	printOutput("Stderr", result.Stderr)
 }
 
 // executeDebugSpread handles the spread --debug flag. In --snapcraft mode
@@ -228,7 +198,6 @@ func executeDebugSpread(cli *client.Client, sourcePath string, snapcraft bool, s
 
 		if snapcraftResult.Snapcraft == nil || snapcraftResult.Snapcraft.ExitCode != 0 {
 			if snapcraftResult.Snapcraft != nil {
-				printSnapcraftResult(snapcraftResult.Snapcraft, false)
 				panic(&exitStatus{snapcraftResult.Snapcraft.ExitCode})
 			}
 			return nil
@@ -255,11 +224,8 @@ func executeDebugSpread(cli *client.Client, sourcePath string, snapcraft bool, s
 			return err
 		}
 
-		if spreadResult.Spread != nil {
-			printSpreadResult(spreadResult.Spread, false)
-			if spreadResult.Spread.ExitCode != 0 {
-				panic(&exitStatus{spreadResult.Spread.ExitCode})
-			}
+		if spreadResult.Spread != nil && spreadResult.Spread.ExitCode != 0 {
+			panic(&exitStatus{spreadResult.Spread.ExitCode})
 		}
 		return nil
 	}
@@ -285,11 +251,8 @@ func executeDebugSpread(cli *client.Client, sourcePath string, snapcraft bool, s
 		return err
 	}
 
-	if result.Spread != nil {
-		printSpreadResult(result.Spread, false)
-		if result.Spread.ExitCode != 0 {
-			panic(&exitStatus{result.Spread.ExitCode})
-		}
+	if result.Spread != nil && result.Spread.ExitCode != 0 {
+		panic(&exitStatus{result.Spread.ExitCode})
 	}
 	return nil
 }

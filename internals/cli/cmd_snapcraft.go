@@ -43,7 +43,6 @@ type cmdSnapcraft struct {
 	client *client.Client
 
 	Timeout time.Duration `long:"timeout"`
-	Stream  bool          `long:"stream"`
 	Debug   bool          `long:"debug"`
 	Output  string        `long:"output"`
 
@@ -59,7 +58,6 @@ func init() {
 		Description: cmdSnapcraftDescription,
 		ArgsHelp: map[string]string{
 			"--timeout": "Timeout for the snapcraft operation",
-			"--stream":  "Stream snapcraft output in real-time",
 			"--debug":   "Enable interactive debug mode (allocate PTY, forward stdin and signals)",
 			"--output":  "Download the built snap to this path after the run completes",
 		},
@@ -77,15 +75,12 @@ func (cmd *cmdSnapcraft) Execute(args []string) error {
 	opts := &client.SnapcraftOptions{
 		SourcePath: sourcePath(cmd.Positional.SourcePath),
 		Timeout:    cmd.Timeout,
+		Stdout:     Stdout,
+		Stderr:     Stderr,
 	}
 
 	if cmd.Debug {
 		return executeDebugSnapcraft(cmd.client, opts, cmd.Output)
-	}
-
-	if cmd.Stream {
-		opts.Stdout = Stdout
-		opts.Stderr = Stderr
 	}
 
 	result, err := cmd.client.Snapcraft(opts)
@@ -99,7 +94,6 @@ func (cmd *cmdSnapcraft) Execute(args []string) error {
 		}
 	}
 
-	printSnapcraftResult(result, cmd.Stream)
 	if result.ExitCode != 0 {
 		panic(&exitStatus{result.ExitCode})
 	}
@@ -120,20 +114,6 @@ func downloadSnap(cli *client.Client, snapcraftID, output string) error {
 		return fmt.Errorf("cannot download snap for snapcraft %q: %w", snapcraftID, err)
 	}
 	return nil
-}
-
-func printSnapcraftResult(result *client.SnapcraftResult, streamed bool) {
-	if streamed {
-		return
-	}
-	if result.Retried {
-		fmt.Fprintf(Stdout, "SNAPCRAFT (retried after clean)\n")
-	} else {
-		fmt.Fprintf(Stdout, "SNAPCRAFT\n")
-	}
-	fmt.Fprintf(Stdout, "  Exit code: %d\n", result.ExitCode)
-	printOutput("Stdout", result.Stdout)
-	printOutput("Stderr", result.Stderr)
 }
 
 // executeDebugSnapcraft handles the snapcraft --debug flag.
@@ -178,11 +158,8 @@ func executeDebugSnapcraft(cli *client.Client, opts *client.SnapcraftOptions, ou
 		}
 	}
 
-	if result.Snapcraft != nil {
-		printSnapcraftResult(result.Snapcraft, false)
-		if result.Snapcraft.ExitCode != 0 {
-			panic(&exitStatus{result.Snapcraft.ExitCode})
-		}
+	if result.Snapcraft != nil && result.Snapcraft.ExitCode != 0 {
+		panic(&exitStatus{result.Snapcraft.ExitCode})
 	}
 	return nil
 }

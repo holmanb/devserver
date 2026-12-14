@@ -310,10 +310,10 @@ func findSnapArtifact(dir string) (path string, size int64, err error) {
 // fakeRunCommand is used for testing to mock out command execution.
 var fakeRunCommand func(name string, dir string, timeout time.Duration, tomb *tomb.Tomb) (exitCode int, stdout string, stderr string, err error)
 
-// runCommandStreaming runs a command in the given directory, streaming stdout
-// and stderr to websockets if connected, and capturing output for api-data.
-// If no websocket connects within the connect timeout, it falls back to
-// buffered capture (the original non-streaming behavior).
+// runCommandStreaming runs a command in the given directory, streaming
+// stdout and stderr to the task's websockets and capturing output for
+// api-data. The client must connect the websockets; if none connects
+// within the connect timeout, the command fails.
 func (m *BuildTestManager) runCommandStreaming(name string, dir string, timeout time.Duration, tomb *tomb.Tomb, e *buildTestExecution, stdoutWsID, stderrWsID string) (exitCode int, stdout string, stderr string, err error) {
 	if fakeRunCommand != nil {
 		return fakeRunCommand(name, dir, timeout, tomb)
@@ -326,20 +326,13 @@ func (m *BuildTestManager) runCommandStreaming(name string, dir string, timeout 
 		defer cancel()
 	}
 
-	// Wait for websocket connections (with timeout).
-	// If no connections arrive, fall back to buffered capture.
-	streaming := false
-	waitErr := e.waitIOConnected(ctx, name)
-	if waitErr == nil {
-		streaming = true
-	} else {
-		logger.Debugf("Build-test %s: no websocket connections, falling back to buffered capture: %v", name, waitErr)
+	// Wait for websocket connections (with timeout). No fallback: the
+	// client is expected to stream.
+	if waitErr := e.waitIOConnected(ctx, name); waitErr != nil {
+		return -1, "", "", fmt.Errorf("cannot run %s: no websocket connections: %w", name, waitErr)
 	}
 
-	if streaming {
-		return m.runCommandPiped(name, dir, ctx, e, stdoutWsID, stderrWsID)
-	}
-	return runCommandBuffered(name, dir, ctx)
+	return m.runCommandPiped(name, dir, ctx, e, stdoutWsID, stderrWsID)
 }
 
 // runCommandPiped runs a command with pipes, streaming output to websockets
