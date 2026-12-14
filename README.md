@@ -82,7 +82,12 @@ $ systemd/install.sh
 The script builds the binary, installs it to `~/bin/devserver`, installs the
 user unit to `~/.config/systemd/user/devserver.service`, and enables and starts
 the service. The daemon's state is kept in `~/.local/share/devserver/default`.
-
+The daemon runs `snapcraft` and `spread`, so both must be installed and on
+the `PATH` of the shell that runs the script; it fails with install
+instructions if either is missing. The script writes that `PATH` into the
+unit, because a user service does not read `~/.profile` and so would not see
+directories added there, such as `~/go/bin` (where `go install` puts
+`spread`). Re-run the script after moving or removing either tool.
 Useful commands:
 
 ```bash

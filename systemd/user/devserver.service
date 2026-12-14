@@ -27,6 +27,13 @@ Type=notify
 # services. Override with DEVSERVER= in a drop-in file (see above).
 Environment=DEVSERVER=%h/.local/share/devserver/default
 
+# The daemon runs snapcraft and spread, which it finds on PATH. A user
+# service does not read ~/.profile, so PATH must be set here. This default
+# lists the usual user tool directories ahead of the system ones; missing
+# directories are harmless. systemd/install.sh replaces this line with the
+# PATH of the shell that runs it.
+Environment="PATH=%h/go/bin:%h/.local/bin:%h/bin:/snap/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
 # Create the Devserver directory on first start and listen on port 8000.
 ExecStart=%h/bin/devserver run --create-dirs --http :8000
 

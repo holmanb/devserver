@@ -8,4 +8,4 @@ IMPORTANT: Read the `.kb/agents.md` file.
 - [internals/cli/.kb/cli.md](internals/cli/.kb/cli.md) - Command registration, env vars, exit codes, daemon startup, test harness.
 - [internals/daemon/.kb/api.md](internals/daemon/.kb/api.md) - HTTP API surface, transports, restart handling.
 - [internals/overlord/buildteststate/.kb/build-test-flow.md](internals/overlord/buildteststate/.kb/build-test-flow.md) - Task setup, build retry, websockets, workspaces, retention.
-- [systemd/.kb/systemd-user-service.md](systemd/.kb/systemd-user-service.md) - User service unit design, why there is no socket unit, and the install script.
+- [systemd/.kb/systemd-user-service.md](systemd/.kb/systemd-user-service.md) - User service unit design, PATH for snapcraft and spread, why there is no socket unit, and the install script.
