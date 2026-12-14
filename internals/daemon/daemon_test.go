@@ -305,11 +305,6 @@ func (s *daemonSuite) TestCommandRestartingState(c *C) {
 	})
 }
 
-type accessCheckerTestCase struct {
-	get, put, post int // expected status for each method
-	read, write    AccessChecker
-}
-
 func (s *daemonSuite) TestAddRoutes(c *C) {
 	d := s.newDaemon(c)
 

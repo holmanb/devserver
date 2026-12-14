@@ -15,15 +15,9 @@
 package daemon
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
-	"crypto/x509"
 	"encoding/json"
-	"math/big"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"time"
 
 	"gopkg.in/check.v1"
 
@@ -132,43 +126,4 @@ func (s *apiSuite) TestSysInfo(c *check.C) {
 	c.Check(rsp.Status, check.Equals, 200)
 	c.Check(rsp.Type, check.Equals, ResponseTypeSync)
 	c.Check(rsp.Result, check.DeepEquals, expected)
-}
-
-func fakeEnv(key, value string) (restore func()) {
-	oldEnv, envWasSet := os.LookupEnv(key)
-	err := os.Setenv(key, value)
-	if err != nil {
-		panic(err)
-	}
-	return func() {
-		var err error
-		if envWasSet {
-			err = os.Setenv(key, oldEnv)
-		} else {
-			err = os.Unsetenv(key)
-		}
-		if err != nil {
-			panic(err)
-		}
-	}
-}
-
-func createTestClientCertificate(c *check.C) *x509.Certificate {
-	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
-	c.Assert(err, check.IsNil)
-
-	template := x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		NotBefore:    time.Now(),
-		NotAfter:     time.Now().Add(365 * 24 * time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
-	}
-
-	certDER, err := x509.CreateCertificate(rand.Reader, &template, &template, privateKey.Public(), privateKey)
-	c.Assert(err, check.IsNil)
-
-	cert, err := x509.ParseCertificate(certDER)
-	c.Assert(err, check.IsNil)
-	return cert
 }

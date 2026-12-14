@@ -14,17 +14,7 @@
 
 package daemon
 
-import (
-	"time"
-)
-
-// parseOptionalTime parses an RFC3339 time, or returns a zero time if s is empty.
-func parseOptionalTime(s string) (time.Time, error) {
-	if s == "" {
-		return time.Time{}, nil
-	}
-	return time.Parse(time.RFC3339, s)
-}
+import "time"
 
 // parseOptionalDuration parses a duration, or returns 0 if s is empty.
 func parseOptionalDuration(s string) (time.Duration, error) {
